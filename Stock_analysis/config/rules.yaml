@@ -1,0 +1,18 @@
+# Distances, changes and growth rates are percentages.
+near_high: 5
+near_low: 10
+near_year_low: 10
+drawdown: 20
+daily_fall: 5
+pe_discount: 15
+pe_premium: 20
+profit_decline: 15
+revenue_decline: 10
+min_roe: 10
+max_debt_equity: 2
+max_net_npa: 2
+max_quarter_age_days: 145
+max_quote_age_days: 4
+news_days: 7
+# Additional exchange holidays. The current Nifty session is also checked.
+holidays: [2026-01-26, 2026-03-03, 2026-03-26, 2026-03-31, 2026-04-03, 2026-04-14, 2026-05-01, 2026-05-28, 2026-06-26, 2026-09-14, 2026-10-02, 2026-10-20, 2026-11-10, 2026-11-24, 2026-12-25]

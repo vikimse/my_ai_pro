@@ -1,0 +1,16 @@
+# Add quantity and cost (average INR per share) to track your own returns.
+- {symbol: HDFCBANK, name: HDFC Bank, match: "HDFC Bank", sector: Banking, bank: true}
+- {symbol: LT, name: Larsen & Toubro, match: "Larsen|L&T", sector: Engineering, query: "Larsen Toubro"}
+- {symbol: BHARTIARTL, name: Bharti Airtel, match: "Airtel", sector: Telecom}
+- {symbol: BEL, name: Bharat Electronics, match: "Bharat Electronics|BEL", sector: Defence}
+- {symbol: VBL, name: Varun Beverages, sector: Beverages}
+- {symbol: UNITDSPR, name: United Spirits, match: "United Spirits", sector: Beverages}
+- {symbol: CDSL, name: CDSL, sector: Financial services, query: "CDSL"}
+- {symbol: TRANSRAILL, name: Transrail Lighting, sector: Engineering}
+- {symbol: WIPRO, name: Wipro, sector: IT services}
+- {symbol: GROWW, name: Groww, match: "Groww|Billionbrains", sector: Financial services, query: "Groww Billionbrains"}
+- {symbol: TARIL, name: Transformers and Rectifiers, sector: Engineering, query: "Transformers Rectifiers India"}
+- {symbol: ITC, name: ITC, sector: Consumer goods, query: "ITC Ltd"}
+- {symbol: IRCTC, name: IRCTC, sector: Travel}
+- {symbol: PIDILITIND, name: Pidilite Industries, sector: Chemicals}
+- {symbol: JPL, name: Jio Platforms, match: "Jio Platforms|JPL", sector: Telecom}

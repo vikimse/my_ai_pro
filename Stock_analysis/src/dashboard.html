@@ -1,0 +1,251 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>MyStockBro · Portfolio</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:light;--bg:#f4f6f9;--box:white;--ink:#162337;--sub:#59697d;--line:#e4e9ef;--soft:#f5f7fb;--up:#057b5e;--down:#c2394c;--accent:#116a63;--shade:0 3px 12px #16233705}
+:root.dark{color-scheme:dark;--bg:#0b1220;--box:#131f30;--ink:#ebf2fb;--sub:#a2b4c9;--line:#27354a;--soft:#1d2a40;--up:#50d3aa;--down:#ff8e98;--accent:#66dbc4}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px -apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;font-variant-numeric:tabular-nums}
+header{background:var(--box);border-bottom:1px solid var(--line)}
+.wrap{max-width:1220px;margin:auto;padding:0 32px}
+.flex,.brand,.tools,.tabs,.cell,.row,.badge,.info{display:flex;align-items:center}
+.flex,.row{justify-content:space-between;gap:12px}
+.brand{font-size:21px;letter-spacing:-.85px;gap:10px;font-weight:740}
+.brand svg{height:34px}
+header .wrap{height:70px}
+button,input,select{font:inherit;border:1px solid var(--line);background:var(--box);color:inherit;border-radius:9px;padding:9px 13px}
+button,select{cursor:pointer}
+button:hover,select:hover{background:var(--soft)}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #48b3a7}
+.tools{gap:10px}
+.icon{display:grid;place-items:center;padding:9px}
+.icon svg{width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round}
+small,.muted,footer{font-size:13px;color:var(--sub)}
+h1,h2,h3,p{margin:0}
+h1{font-size:30px;letter-spacing:-1px}
+h2{font-size:19px;letter-spacing:-.45px}
+h3{font-size:15px;letter-spacing:-.15px}
+.title{padding:32px 0 21px}
+.title p{margin-top:7px}
+.banner{background:linear-gradient(108deg,#112036,#142e45 66%,#123849);color:#fff;padding:25px 30px;border-radius:18px;display:grid;grid-template-columns:1fr 1fr 1.15fr;gap:28px;align-items:center}
+.banner small{color:#b2c6d5}
+.eyebrow{font-size:11px;text-transform:uppercase;letter-spacing:1.5px;font-weight:650;color:#acc6d3}
+.big{font-size:30px;font-weight:620;letter-spacing:-1px;margin:8px 0 5px}
+.pos{color:var(--up)}.neg{color:var(--down)}
+.banner .pos{color:#64e2bd}.banner .neg{color:#ff9b9f}
+.big span{font-size:14px;letter-spacing:0;margin-left:8px}
+.balance{border-left:1px solid #ffffff25;padding-left:32px}
+.bar{height:7px;display:flex;gap:3px;margin:16px 0 12px}
+.bar i{border-radius:3px}
+.bar i:first-child{background:#53d1b1}.bar i:nth-child(2){background:#fa8e94}.bar i:last-child{background:#aac0d0}
+.market svg{height:68px;width:100%;display:block}
+.tabs{gap:7px;overflow:auto;padding:23px 0 18px}
+.tabs button{display:flex;align-items:center;gap:8px;white-space:nowrap;font-size:13px;font-weight:550;border-radius:22px;padding:9px 15px}
+.tabs button[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:var(--box)}
+.dot{width:7px;height:7px;background:var(--tone);border-radius:50%;display:inline-block}
+.tabs b{opacity:.78;font-weight:500}
+.panel{background:var(--box);border:1px solid var(--line);border-radius:17px;overflow:hidden;box-shadow:var(--shade)}
+.panel>.flex{padding:18px 22px}
+input{padding-left:32px;width:205px;background:var(--soft);font-size:13px}
+.search{position:relative}
+.search svg{position:absolute;left:10px;top:10px;width:15px;stroke:var(--sub);fill:none;stroke-width:1.8}
+select{font-size:13px}
+.row{display:grid;grid-template-columns:minmax(190px,1.5fr) 95px 80px 104px 125px minmax(120px,1.6fr) 14px;gap:18px;padding:15px 22px;border:0;border-top:1px solid var(--line);width:100%;border-radius:0;text-align:left;font-size:14px}
+.row.head{font-size:11px;letter-spacing:.65px;font-weight:600;text-transform:uppercase;background:var(--soft);color:var(--sub);padding-top:12px;padding-bottom:12px}
+.right{text-align:right}
+.center{text-align:center}
+.cell{gap:11px;min-width:0}
+.logo{flex:none;width:36px;height:36px;display:grid;place-items:center;border-radius:11px;font-size:12px;font-weight:720;letter-spacing:-.4px}
+.company{min-width:0}
+.company strong,.company small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.company small{font-size:11px;letter-spacing:.4px;margin-top:4px}
+.badge{background:var(--tint);color:var(--tone);font-size:12px;font-weight:620;gap:7px;border-radius:7px;padding:6px 9px;width:max-content;white-space:nowrap}
+.dark .badge,.dark .logo{filter:brightness(.92)}
+.update{font-size:13px;line-height:1.45;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.chev{font-size:21px;color:var(--sub)}
+.spark{height:34px;width:94px;display:block;margin:auto}
+footer{padding:20px 0 35px;line-height:1.6}
+dialog{padding:0;border:1px solid var(--line);background:var(--box);border-radius:20px;color:var(--ink);width:min(610px,95vw);max-height:91vh;box-shadow:0 20px 90px #0003}
+dialog::backdrop{background:#07172c80;backdrop-filter:blur(3px)}
+.dbody{padding:25px}
+.dbody h2{font-size:23px;margin-bottom:4px}
+.dbody p{line-height:1.5;margin:10px 0}
+.dbody h3{margin:19px 0 10px}
+.dbody .tabs{padding:0;gap:4px}
+.dbody .tabs button{padding:6px 9px;font-size:12px}
+.info{gap:10px;padding:14px 0;flex-wrap:wrap}
+.note{background:var(--soft);padding:14px;border-radius:11px;line-height:1.55}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+.stats b{display:block;font-size:15px;margin-top:5px}
+#plot svg{height:152px;width:100%;display:block;touch-action:pan-y}
+#hover{min-height:22px;font-size:13px;color:var(--accent)}
+a{color:var(--accent);text-decoration-thickness:1px;text-underline-offset:3px}
+.story{display:block;padding:9px 0;text-decoration:none;line-height:1.45}
+.story small{display:block;margin-top:4px}
+#stale{color:var(--down);font-weight:600}
+@media(max-width:1000px){.row{grid-template-columns:minmax(160px,1.6fr) 87px 70px 85px 110px minmax(110px,1fr) 10px;gap:10px;padding:14px}.spark{width:75px}.wrap{padding:0 18px}.banner{gap:20px}.big{font-size:25px}}
+@media(max-width:800px){.row{grid-template-columns:minmax(130px,1fr) 85px 78px 88px 110px 10px}.row .update{display:none}.banner{grid-template-columns:1fr 1fr}.balance{grid-column:1/-1;padding:0;border:0}.balance .eyebrow{display:none}.bar{margin:0 0 8px}.title{padding:22px 0 16px}.title small{display:none}.banner{padding:20px}.panel>.flex{padding:15px;flex-wrap:wrap}}
+@media(max-width:610px){.wrap{padding:0 12px}.brand{font-size:19px}.brand svg{height:30px}header small,.row.head,.chev,.row .center,.panel h2{display:none}header .wrap{height:58px}.panel>.flex{padding:12px}.panel .tools,.search,input{width:100%}.tabs{padding:14px 0}.row{grid-template-columns:1fr 100px;gap:7px;padding:14px}.row .price{grid-column:2;grid-row:1;align-self:start}.row .change{grid-column:2;grid-row:1;align-self:end;font-size:12px}.row .update{display:-webkit-box;grid-column:1/-1}.row .badge{margin-left:46px}.row .muted.update{display:none}.big{font-size:22px}.banner{grid-template-columns:1.2fr 1fr;gap:15px;padding:17px}.banner .big span{display:block;margin:4px 0}.banner small{font-size:11px}.market svg{height:48px}h1{font-size:25px}.dbody{padding:17px}.dbody>.flex{flex-wrap:wrap}.stats small{font-size:11px}.dbody h2{font-size:19px}.stats{gap:10px}}
+</style>
+</head>
+<body>
+<header><div class="wrap flex">
+<div class="brand"><svg viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="11" fill="#0b7468"/><path d="m7 24 7-8 5 4 10-11m-7 0h7v7" stroke="#aeffde" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.8"/></svg>MyStockBro</div>
+<div class="tools"><small id="time"></small><button class="icon" id="theme" aria-label="Toggle dark mode"><svg viewBox="0 0 24 24"><path d="M20.8 14A9 9 0 0 1 10 3.2 9 9 0 1 0 20.8 14Z"/></svg></button></div>
+</div></header>
+<main class="wrap">
+<div class="title flex"><div><h1>Portfolio overview</h1><p class="muted" id="summary"></p><p id="stale"></p></div><small id="date"></small></div>
+<section class="banner" id="market"></section>
+<nav class="tabs" id="filters" aria-label="Filter holdings"></nav>
+<section class="panel">
+<div class="flex"><h2 id="count">Holdings</h2><div class="tools">
+<label class="search"><svg viewBox="0 0 20 20"><circle cx="8" cy="8" r="6"/><path d="m12 12 6 6"/></svg><input type="search" placeholder="Find a stock" aria-label="Search holdings" id="search"></label>
+<select id="sort" aria-label="Sort holdings"><option>Portfolio order</option><option>Biggest falls</option><option>Biggest gains</option><option>Company A–Z</option><option>Near lows</option></select>
+</div></div>
+<div class="row head"><span>Company</span><span class="right">Price</span><span class="right">Day</span><span class="center">30 days</span><span>Signal</span><span class="update">Key update</span><span></span></div>
+<div id="list"></div>
+</section>
+<footer>Rule-based research screen. “Get ready” means wait. Prices may be delayed. Highs and lows cover available trading history.<br>Yahoo Finance · Screener.in · BSE disclosures via Screener · Google News</footer>
+</main>
+<dialog id="detail"></dialog>
+<script id="snapshot" type="application/json">__REPORT__</script>
+<script>
+const $ = id => document.getElementById(id),
+    data = JSON.parse($('snapshot').textContent),
+    rows = data.stocks,
+    m = data.market
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';')
+const num = x => x == null ? '—' : x.toLocaleString('en-IN', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2
+})
+const pct = x => x == null ? '—' : (x > 0 ? '+' : '') + x.toFixed(2) + '%'
+const tone = x => x == null || !x ? '' : x > 0 ? 'pos' : 'neg'
+const day = s => s ? new Date(s + 'T12:00').toLocaleDateString('en-GB', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric'
+}) : '—'
+const palette = {
+    'Invest': ['#076849', '#d3f6e8'],
+    'Get ready': ['#875306', '#fff0c9'],
+    'Hold': ['#2858ad', '#e3edff'],
+    'Avoid buying': ['#aa3142', '#ffe2e5'],
+    'Review': ['#99421c', '#ffe6d6'],
+    'Unavailable': ['#546275', '#e8edf4']
+}
+const badge = s => '<span class="badge" style="--tone:' + palette[s][0] + ';--tint:' + palette[s][1] + '"><i class="dot"></i>' + s + '</span>'
+const span = (series, n) => series.filter(p => !n || Date.parse(p[0]) >= Date.parse(series.at(-1)[0]) - n * 86400000)
+let chartId = 0
+
+function chart(points, cls = '', banner = false) {
+    if (points.length < 2) return '—'
+    const prices = points.map(p => p[1]),
+        lo = Math.min(...prices),
+        hi = Math.max(...prices),
+        w = cls ? 100 : 500,
+        h = cls ? 36 : 150
+    const path = prices.map((p, i) => (i ? 'L' : 'M') + (i * w / (prices.length - 1)).toFixed(2) + ' ' + (h - 4 - (h - 8) * (p - lo) / (hi - lo || 1)).toFixed(2)).join('')
+    const color = prices.at(-1) >= prices[0] ? (banner ? '#5ee5c4' : '#18a382') : (banner ? '#ff989e' : '#e16070'),
+        id = 'g' + chartId++
+    return '<svg class="' + cls + '" viewBox="0 0 ' + w + ' ' + h + '" preserveAspectRatio="none" aria-label="Price trend"><defs><linearGradient id="' + id + '" x2="0" y2="1"><stop stop-color="' + color + '" stop-opacity=".24"/><stop offset="1" stop-color="' + color + '" stop-opacity="0"/></linearGradient></defs><path fill="url(#' + id + ')" d="' + path + 'L' + w + ' ' + h + 'H0Z"/><path d="' + path + '" fill="none" stroke="' + color + '" stroke-width="' + (cls ? 1.7 : 2.2) + '" vector-effect="non-scaling-stroke" stroke-linejoin="round"/></svg>'
+}
+$('time').textContent = 'Updated ' + data.stamp
+$('date').textContent = 'NSE  /  INR'
+$('summary').textContent = rows.length + ' holdings  ·  ' + (m ? day(m.date) : 'Market date unavailable') + '  ·  ' + rows.filter(r => r.news.length).length + ' with news'
+if (Date.now() - Date.parse(data.generated) > 86400000) $('stale').textContent = 'Saved snapshot from ' + data.stamp + '. Run mystockbro for a fresh report.'
+const positions = rows.filter(r => r.value != null)
+if (positions.length) $('summary').textContent += ' · Value ₹' + num(positions.reduce((v, r) => v + r.value, 0)) + ' across ' + positions.length + ' priced positions'
+const active = rows.filter(r => r.quote && (!m || r.quote.date === m.date)),
+    up = active.filter(r => r.quote.change > 0).length,
+    down = active.filter(r => r.quote.change < 0).length,
+    flat = active.length - up - down
+$('market').innerHTML = '<div><div class="eyebrow">Nifty 50</div><div class="big">' + num(m?.price) + ' <span class="' + tone(m?.change) + '">' + pct(m?.change) + '</span></div><small>Latest session · ' + day(m?.date) + '</small></div><div class="market">' + (m ? chart(span(m.series, 30), '', true) : '') + '<small>Last 30 days</small></div><div class="balance"><div class="eyebrow">Holdings this session</div><div class="bar">' + [up, down, flat].map(n => '<i style="flex:' + n + '"></i>').join('') + '</div><div class="flex"><small class="pos">' + up + ' up</small><small>' + flat + ' flat</small><small class="neg">' + down + ' down</small></div></div>'
+let filter = 'All'
+
+function show() {
+    $('filters').innerHTML = ['All', ...Object.keys(palette)].map(s => {
+        let n = rows.filter(r => s === 'All' || r.status === s).length
+        return s === 'Unavailable' && !n ? '' : '<button aria-pressed="' + (s === filter) + '" data-status="' + s + '">' + (s === 'All' ? '' : '<i class="dot" style="--tone:' + palette[s][0] + '"></i>') + s + ' <b>' + n + '</b></button>'
+    }).join('')
+    let term = $('search').value.trim().toLowerCase(),
+        order = $('sort').selectedIndex
+    let list = rows.filter(r => (filter === 'All' || filter === r.status) && (r.name + ' ' + r.symbol).toLowerCase().includes(term))
+    if (order) list.sort((a, b) => order === 3 ? a.name.localeCompare(b.name) : !a.quote ? 1 : !b.quote ? -1 : order === 4 ? a.quote.from_low - b.quote.from_low : (a.quote.change - b.quote.change) * (order === 1 ? 1 : -1))
+    $('count').textContent = 'Holdings (' + list.length + ')'
+    $('list').innerHTML = list.map(r => {
+        let p = r.quote,
+            i = rows.indexOf(r),
+            c = Object.values(palette)[[2, 0, 3, 2, 1, 4, 5][i % 7]]
+        let initials = r.name.split(' ').filter(x => x !== '&').slice(0, 2).map(x => x[0]).join('')
+        return '<button class="row" data-i="' + i + '"><span class="cell"><span class="logo" style="background:' + c[1] + ';color:' + c[0] + '">' + esc(initials.length === 1 ? r.symbol.slice(0, 2) : initials) + '</span><span class="company"><strong>' + esc(r.name) + '</strong><small>' + esc(r.symbol) + '</small></span></span><strong class="price right">' + (p ? '₹' + num(p.price) : '—') + '</strong><strong class="change right ' + tone(p?.change) + '">' + pct(p?.change) + '</strong><span class="center">' + (p ? chart(span(p.series, 30), 'spark') : '—') + '</span>' + badge(r.status) + '<span class="update ' + (r.update === 'All normal' && !r.tags.length ? 'muted' : '') + '">' + esc(r.update === 'All normal' && r.tags.length ? r.tags[0] : r.update) + '</span><span class="chev">›</span></button>'
+    }).join('') || '<p style="padding:30px">No holdings match this filter.</p>'
+}
+$('search').oninput = $('sort').onchange = show
+$('filters').onclick = e => {
+    let el = e.target.closest('button');
+    if (el) {
+        filter = el.dataset.status;
+        show()
+    }
+}
+$('theme').onclick = () => document.documentElement.classList.toggle('dark')
+const stat = (key, v, s = '') => '<div><small>' + key + '</small><b>' + (v == null ? '—' : esc(v) + s) + '</b></div>'
+const link = (url, label) => '<a href="' + esc(url) + '" target="_blank" rel="noopener noreferrer">' + esc(label) + ' ↗</a>'
+
+function openRow(r) {
+    const p = r.quote,
+        f = r.financials,
+        d = $('detail')
+    d.innerHTML = '<div class="dbody"><div class="flex"><div><h2>' + esc(r.name) + '</h2><small>' + esc(r.symbol) + ' · ' + esc(r.sector) + ' · ' + day(p?.date) + '</small></div><button aria-label="Close" id="close">✕</button></div><div class="info">' + badge(r.status) + esc(r.reason) + '</div>' +
+        (r.previous && r.previous !== r.status ? '<p>Previously ' + esc(r.previous) + '</p>' : '') +
+        (p ? '<div class="flex"><div class="big">₹' + num(p.price) + '<span class="' + tone(p.change) + '">' + pct(p.change) + '</span></div><div class="tabs" id="ranges"></div></div><div id="plot"></div><div id="hover"></div><div class="stats">' + stat('Record high', num(p.high)) + stat('Record low', num(p.low)) + stat('From high', pct(p.from_high)) + stat('52-week high', num(p.year_high)) + stat('52-week low', num(p.year_low)) + stat('From low', pct(p.from_low)) + '</div><p class="muted">History from ' + day(p.series[0][0]) + ' · ' + link(p.source, 'Prices') + '</p>' : '') +
+        (r.value != null ? '<p>Position ₹' + num(r.value) + ' · Gain ₹' + num(r.gain) + '</p>' : '') +
+        '<div class="note">' + esc([r.valuation + ' on P/E', ...r.tags, ...r.warnings.filter(w => w !== r.reason)].join(' · ')) + (r.movement ? '<p>' + esc(r.movement) + '</p>' : '') + '</div>' +
+        (f.source ? '<h3>' + link(f.source, f.quarter + ' results') + '</h3><div class="stats">' + stat('Revenue YoY', f.sales, '%') + stat('Profit YoY', f.profit, '%') + stat('ROE', f.roe, '%') + stat('P/E', f.pe) + stat('Peer median', f.peer) + stat('Past FY median', r.historical_pe) + (r.bank ? stat('Net NPA', f.npa, '%') : stat('Debt / equity', f.debt)) + stat('ROCE', f.roce, '%') + stat('Operating cash', f.operating_cash, ' cr') + '</div>' : '') +
+        '<h3>Key updates · ' + data.news_days + ' days</h3>' + (r.news.map(x => '<div class="story">' + link(x.url, x.title) + '<small>' + esc(x.source) + ' · ' + day(x.date) + '</small></div>').join('') || esc(r.update)) + '<p class="muted">' + r.articles + ' headlines screened. Verify flagged headlines with the source.</p></div>'
+    $('close').onclick = () => d.close()
+    if (p) {
+        function plot(n) {
+            let dates = span(p.series, n)
+            $('ranges').innerHTML = Object.entries({
+                '1M': 30,
+                '3M': 91,
+                '6M': 183,
+                '1Y': 365,
+                '5Y': 1826,
+                'All': 0
+            }).map(([label, v]) => '<button aria-pressed="' + (n === v) + '" data-n="' + v + '">' + label + '</button>').join('')
+            $('plot').innerHTML = chart(dates)
+            const caption = day(dates[0][0]) + ' – ' + day(dates.at(-1)[0]) + '  ·  ' + pct(100 * (dates.at(-1)[1] / dates[0][1] - 1))
+            $('hover').textContent = caption
+            $('plot').onpointermove = e => {
+                let rect = $('plot').getBoundingClientRect(),
+                    point = dates[Math.round((e.clientX - rect.left) / rect.width * (dates.length - 1))];
+                if (point) $('hover').textContent = day(point[0]) + ' · ₹' + num(point[1])
+            }
+            $('plot').onpointerleave = () => $('hover').textContent = caption
+        }
+        $('ranges').onclick = e => {
+            if (e.target.tagName === 'BUTTON') plot(+e.target.dataset.n)
+        }
+        plot(91)
+    }
+    d.showModal();
+    d.scrollTop = 0
+}
+$('list').onclick = e => {
+    const el = e.target.closest('button');
+    if (el) openRow(rows[el.dataset.i])
+}
+$('detail').onclick = e => {
+    if (e.target === $('detail')) $('detail').close()
+}
+show()
+</script>
+</body>
+</html>

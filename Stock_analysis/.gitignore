@@ -1,0 +1,9 @@
+/Requirement
+.venv/
+.env
+.cache/
+__pycache__/
+logs/
+input/
+output/
+.ruff_cache/

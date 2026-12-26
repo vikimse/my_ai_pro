@@ -1,0 +1,208 @@
+import argparse
+import json
+import logging
+import os
+import re
+import sys
+import tempfile
+import webbrowser
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime
+
+import yaml
+
+from .analysis import assess
+from .feeds import INDICES, IST, ROOT, accounts, news, prices
+
+INPUT = ROOT / "input"
+LATEST = INPUT / "latest_analysis.json"
+HTML = ROOT / "output/index.html"
+
+
+def write(path, content):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(
+        "w", dir=path.parent, delete=False, encoding="utf-8"
+    ) as tmp:
+        tmp.write(content)
+    os.replace(tmp.name, path)
+
+
+def encode(obj):
+    return json.dumps(obj, ensure_ascii=False, allow_nan=False, separators=(",", ":"))
+
+
+def render(report):
+    template = (ROOT / "src/dashboard.html").read_text()
+    return template.replace("__REPORT__", encode(report).replace("<", "\\u003c"))
+
+
+def markdown(report):
+    lines = [
+        "# MyStockBro",
+        "",
+        report["stamp"],
+        "",
+        "Rule-based screen for research. Quotes may be delayed.",
+        "",
+    ]
+    for r in report["stocks"]:
+        p = r["quote"]
+        lines += [f"## {r['name']} · {r['status']}", ""]
+        if p:
+            lines.append(
+                f"[₹{p['price']:,.2f} ({p['change']:+.2f}%)]({p['source']}) · {p['date']} · "
+                f"{p['from_high']:+.1f}% from high · {p['from_low']:+.1f}% from low"
+            )
+        lines += ["", r["reason"] + ". " + r["movement"], ""]
+        if r["tags"] or r["warnings"] or r["gaps"]:
+            lines += [" · ".join(r["tags"] + r["warnings"] + r["gaps"]), ""]
+        f = r["financials"]
+        if f:
+            lines.append(
+                f"[{f['quarter']} results]({f['source']}) · Sales YoY {f.get('sales')}% · "
+                f"Profit YoY {f.get('profit')}% · P/E {f.get('pe')} · {r['valuation']}"
+            )
+        lines += [f"- [{x['title']}]({x['url']})" for x in r["news"]] or [r["update"]]
+        lines.append("")
+    return (
+        "\n".join(lines)
+        .replace("None%", "unavailable")
+        .replace("P/E None", "P/E unavailable")
+    )
+
+
+def get(fn, key, *args):
+    try:
+        return fn(*args)
+    except Exception as error:
+        logging.getLogger(__name__).exception("%s %s", key, fn.__name__)
+        print(f"{key} · {fn.__name__} unavailable ({error})", file=sys.stderr)
+        return None
+
+
+def analyse():
+    stocks = yaml.safe_load((ROOT / "config/portfolio.yaml").read_text())
+    rules = yaml.safe_load((ROOT / "config/rules.yaml").read_text())
+    symbols = [s["symbol"] for s in stocks]
+    if len(set(symbols)) != len(symbols) or not all(
+        re.fullmatch(r"[A-Z0-9&-]+", s) for s in symbols
+    ):
+        raise ValueError("Use unique uppercase NSE symbols")
+    prev = json.loads(LATEST.read_text()) if LATEST.exists() else {}
+    previous = {s["symbol"]: s["status"] for s in prev.get("stocks", [])}
+    print(
+        f"Checking {len(stocks)} holdings. Fresh statement downloads are paced to respect provider limits.",
+        flush=True,
+    )
+    with ThreadPoolExecutor(max_workers=5) as pool:
+        indices = {s: pool.submit(get, prices, s, s) for s in INDICES}
+        quotes = {k: pool.submit(get, prices, k, k) for k in symbols}
+        stories = {
+            s["symbol"]: pool.submit(get, news, s["symbol"], s, rules["news_days"])
+            for s in stocks
+        }
+        statements = {
+            s["symbol"]: pool.submit(get, accounts, s["symbol"], s) for s in stocks
+        }
+    now = datetime.now(IST)
+    market = indices["NIFTY"].result()
+    rows = []
+    for s in stocks:
+        k = s["symbol"]
+        sector = indices[s["sector"]].result() if s["sector"] in indices else None
+        r = assess(
+            s,
+            quotes[k].result(),
+            statements[k].result() or {},
+            stories[k].result(),
+            market,
+            sector,
+            now,
+            rules,
+        )
+        r["previous"] = previous.get(k)
+        rows.append(r)
+        print(f"{k:14s} {r['status']:14s} {r['reason']}")
+    if prev and (
+        not any(r["quote"] for r in rows)
+        or all(r["status"] == "Unavailable" for r in rows)
+    ):
+        raise RuntimeError("No usable refresh. Keeping the previous report.")
+    report = {
+        "stamp": now.strftime("%d %b %Y · %H:%M IST"),
+        "generated": now.isoformat(),
+        "stocks": rows,
+        "market": market,
+        "news_days": rules["news_days"],
+    }
+    page, summary, data = render(report), markdown(report), encode(report)
+    history = dict(
+        report,
+        stocks=[
+            dict(
+                r,
+                quote={k: v for k, v in (r["quote"] or {}).items() if k != "series"}
+                or None,
+            )
+            for r in rows
+        ],
+        market={k: v for k, v in (market or {}).items() if k != "series"},
+    )
+    write(
+        INPUT / "history" / (now.strftime("%Y-%m-%d_%H%M%S_%f") + ".json"),
+        encode(history),
+    )
+    write(INPUT / "latest_report.md", summary)
+    write(LATEST, data)
+    write(HTML, page)
+    logging.getLogger(__name__).info("Saved report with %s rows", len(rows))
+
+
+def main():
+    parser = argparse.ArgumentParser(
+        description="Analyse the configured NSE portfolio or rebuild the HTML from the latest report."
+    )
+    parser.add_argument(
+        "prompt",
+        nargs="*",
+        help="analyse the stocks listed and generate the report. Finally refresh the html",
+    )
+    parser.add_argument(
+        "--no-open", action="store_true", help="Do not launch a browser"
+    )
+    parser.add_argument(
+        "--offline", action="store_true", help="Rebuild the page from saved data"
+    )
+    args = parser.parse_args()
+    prompt = " ".join(args.prompt).lower().strip(" .“”")
+    offline = args.offline or prompt in (
+        "refresh the html",
+        "refresh html",
+        "open dashboard",
+    )
+    if (
+        prompt
+        and not offline
+        and not re.search(r"\b(analyse|analyze|generate|update|run)\b", prompt)
+    ):
+        parser.error('Use "analyse the stocks listed" or "refresh the html"')
+    (ROOT / "logs").mkdir(exist_ok=True)
+    logging.basicConfig(
+        filename=ROOT / "logs/mystockbro.log",
+        level=logging.INFO,
+        format="%(asctime)s %(message)s",
+    )
+    try:
+        if offline:
+            write(HTML, render(json.loads(LATEST.read_text())))
+        else:
+            analyse()
+        print(HTML.as_uri())
+        if not args.no_open:
+            webbrowser.open(HTML.as_uri())
+        return 0
+    except Exception as e:
+        logging.getLogger(__name__).exception("Refresh failed")
+        print(f"Refresh failed: {e}", file=sys.stderr)
+        return 1
