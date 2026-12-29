@@ -81,7 +81,7 @@ def get(fn, key, *args):
         return None
 
 
-def analyse():
+def analyse(refresh_quotes=False):
     stocks = yaml.safe_load((ROOT / "config/portfolio.yaml").read_text())
     rules = yaml.safe_load((ROOT / "config/rules.yaml").read_text())
     symbols = [s["symbol"] for s in stocks]
@@ -96,8 +96,8 @@ def analyse():
         flush=True,
     )
     with ThreadPoolExecutor(max_workers=5) as pool:
-        indices = {s: pool.submit(get, prices, s, s) for s in INDICES}
-        quotes = {k: pool.submit(get, prices, k, k) for k in symbols}
+        indices = {s: pool.submit(get, prices, s, s, refresh_quotes) for s in INDICES}
+        quotes = {k: pool.submit(get, prices, k, k, refresh_quotes) for k in symbols}
         stories = {
             s["symbol"]: pool.submit(get, news, s["symbol"], s, rules["news_days"])
             for s in stocks
@@ -174,6 +174,11 @@ def main():
     parser.add_argument(
         "--offline", action="store_true", help="Rebuild the page from saved data"
     )
+    parser.add_argument(
+        "--serve",
+        action="store_true",
+        help="Serve the local dashboard with on-demand refresh",
+    )
     args = parser.parse_args()
     prompt = " ".join(args.prompt).lower().strip(" .“”")
     offline = args.offline or prompt in (
@@ -194,6 +199,11 @@ def main():
         format="%(asctime)s %(message)s",
     )
     try:
+        if args.serve:
+            from .server import serve
+
+            serve(open_browser=not args.no_open)
+            return 0
         if offline:
             write(HTML, render(json.loads(LATEST.read_text())))
         else:

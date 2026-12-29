@@ -1,0 +1,76 @@
+name: Refresh stock analysis
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/stock-refresh.yml'
+      - 'Stock_analysis/config/**'
+      - 'Stock_analysis/src/**'
+      - 'Stock_analysis/requirements.txt'
+      - 'Stock_analysis/dashboard/index.html'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: stock-report
+  cancel-in-progress: false
+
+jobs:
+  analyse:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: Stock_analysis
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+      - run: python -m pip install -r requirements.txt
+      - name: Restore previous status for comparison
+        run: |
+          mkdir -p input
+          if git ls-remote --exit-code origin refs/heads/stock-data > /dev/null; then
+            git fetch --depth=1 origin refs/heads/stock-data
+            git show FETCH_HEAD:latest.json > input/latest_analysis.json
+          fi
+      - name: Generate and validate the public snapshot
+        run: python -m src.publish
+      - uses: actions/upload-artifact@v7
+        with:
+          name: public-report
+          path: Stock_analysis/output/latest.json
+          if-no-files-found: error
+          retention-days: 1
+
+  publish:
+    needs: analyse
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: public-report
+          path: report
+      - name: Publish only the report on the stock-data branch
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          parents=()
+          if git ls-remote --exit-code origin refs/heads/stock-data > /dev/null; then
+            git fetch --depth=1 origin refs/heads/stock-data
+            parents=(-p "$(git rev-parse FETCH_HEAD)")
+          fi
+          blob=$(git hash-object -w report/latest.json)
+          tree=$(printf '100644 blob %s\tlatest.json\n' "$blob" | git mktree)
+          commit=$(git commit-tree "$tree" "${parents[@]}" -m 'Update stock analysis')
+          git push origin "$commit:refs/heads/stock-data"

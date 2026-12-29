@@ -56,22 +56,17 @@ INDICES = {
 }
 
 
-def prices(symbol):
+def prices(symbol, refresh=False):
     code = INDICES.get(symbol, symbol + ".NS")
     url = (
         "https://query1.finance.yahoo.com/v8/finance/chart/"
         + quote(code)
         + f"?period1=0&period2={int(time.time())}&interval=1d"
     )
-    data = json.loads(
-        fetch(
-            url,
-            symbol + ".json",
-            300
-            if 9 <= datetime.now(IST).hour <= 16 and datetime.now(IST).weekday() < 5
-            else 3600,
-        )
-    )["chart"]["result"][0]
+    now = datetime.now(IST)
+    ttl = 300 if 9 <= now.hour <= 16 and now.weekday() < 5 else 3600
+    raw = fetch(url, symbol + ".json", 0 if refresh else ttl)
+    data = json.loads(raw)["chart"]["result"][0]
     meta = data["meta"]
     if (
         meta["symbol"].upper() != code
@@ -80,11 +75,19 @@ def prices(symbol):
     ):
         raise ValueError("Price identity, currency or interval mismatch")
     values = data["indicators"]["quote"][0]
+    quoted = datetime.fromtimestamp(meta["regularMarketTime"], IST)
+    quote_day = quoted.date().isoformat()
     bars = {}
     for ts, close, high, low in zip(
         data["timestamp"], values["close"], values["high"], values["low"]
     ):
         day = datetime.fromtimestamp(ts, IST).date().isoformat()
+        # The provider sometimes supplies a current quote before filling the
+        # last daily close. Never apply that quote to an earlier session.
+        if day == quote_day and high and low:
+            current = meta.get("regularMarketPrice")
+            if current and low - 0.01 <= current <= high + 0.01:
+                close = current
         if (
             close
             and math.isfinite(close)
@@ -101,14 +104,12 @@ def prices(symbol):
             )
     series = [[day, bar[0]] for day, bar in sorted(bars.items())]
     last, price = series[-1]
-    if (
-        last
-        != datetime.fromtimestamp(meta["regularMarketTime"], IST).date().isoformat()
-    ):
+    if last != quote_day:
         raise ValueError("Daily series ends before the reported quote")
     cutoff = (datetime.fromisoformat(last) - timedelta(weeks=52)).date().isoformat()
     return {
         "price": price,
+        "quoted_at": quoted.isoformat(),
         "date": last,
         "change": round((price / series[-2][1] - 1) * 100, 2),
         "high": max(b[1] for b in bars.values()),

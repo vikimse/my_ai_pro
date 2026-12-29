@@ -29,6 +29,8 @@ Stock_analysis/
 │   ├── main.py                 Commands and report generation
 │   ├── feeds.py                Market, financial and news data
 │   ├── analysis.py             Valuation, risk checks and signals
+│   ├── publish.py              Public report export
+│   ├── server.py               Local refresh server
 │   └── dashboard.html          Dashboard template
 ├── input/
 │   ├── latest_analysis.json    Current snapshot with price history
@@ -39,7 +41,8 @@ Stock_analysis/
 ├── logs/
 │   └── mystockbro.log          Run history and errors
 └── tests/
-    └── test_stock.py           Automated checks
+    ├── test_stock.py           Analysis checks
+    └── test_refresh.py         Quote and publishing checks
 ```
 
 ## Portfolio configuration
@@ -104,6 +107,11 @@ The dashboard opens with the portfolio summary and update time, followed by the 
 | Company B | ₹420.00 | −1.20% | Falling | Get ready | Near 52-week low |
 
 ## Dashboard features
+
+- Select **Refresh** to check for an update. The report time, market quote time and last check are shown separately in IST. A failed check keeps the previous view.
+- On GitHub Pages, opening the dashboard or selecting **Refresh** fetches the newest completed report from the `stock-data` branch. To request fresh analysis, select **View analysis runs** and then **Run workflow** with repository write access. After the run succeeds, select **Refresh**.
+- For on-demand updates on your Mac, run `mystockbro --serve`. Leave the terminal open. **Refresh** fetches new quotes and reruns the analysis. Headlines and statements use the existing cache. Press Ctrl+C to stop.
+- Opening the HTML file directly lets **Refresh** reload the saved file.
 
 - Filter holdings by signal or search by company name or symbol.
 - Sort by daily gains, declines, company name or proximity to the record low.

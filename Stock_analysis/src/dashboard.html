@@ -90,15 +90,28 @@ a{color:var(--accent);text-decoration-thickness:1px;text-underline-offset:3px}
 @media(max-width:1000px){.row{grid-template-columns:minmax(160px,1.6fr) 87px 70px 85px 110px minmax(110px,1fr) 10px;gap:10px;padding:14px}.spark{width:75px}.wrap{padding:0 18px}.banner{gap:20px}.big{font-size:25px}}
 @media(max-width:800px){.row{grid-template-columns:minmax(130px,1fr) 85px 78px 88px 110px 10px}.row .update{display:none}.banner{grid-template-columns:1fr 1fr}.balance{grid-column:1/-1;padding:0;border:0}.balance .eyebrow{display:none}.bar{margin:0 0 8px}.title{padding:22px 0 16px}.title small{display:none}.banner{padding:20px}.panel>.flex{padding:15px;flex-wrap:wrap}}
 @media(max-width:610px){.wrap{padding:0 12px}.brand{font-size:19px}.brand svg{height:30px}header small,.row.head,.chev,.row .center,.panel h2{display:none}header .wrap{height:58px}.panel>.flex{padding:12px}.panel .tools,.search,input{width:100%}.tabs{padding:14px 0}.row{grid-template-columns:1fr 100px;gap:7px;padding:14px}.row .price{grid-column:2;grid-row:1;align-self:start}.row .change{grid-column:2;grid-row:1;align-self:end;font-size:12px}.row .update{display:-webkit-box;grid-column:1/-1}.row .badge{margin-left:46px}.row .muted.update{display:none}.big{font-size:22px}.banner{grid-template-columns:1.2fr 1fr;gap:15px;padding:17px}.banner .big span{display:block;margin:4px 0}.banner small{font-size:11px}.market svg{height:48px}h1{font-size:25px}.dbody{padding:17px}.dbody>.flex{flex-wrap:wrap}.stats small{font-size:11px}.dbody h2{font-size:19px}.stats{gap:10px}}
+#refresh{display:inline-flex;align-items:center;gap:7px;background:#096f63;color:white;border-color:transparent;font-size:13px;font-weight:600}
+#refresh:hover{background:#075e54}
+#refresh:disabled{opacity:.76;cursor:wait}
+#refresh svg{height:16px;width:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+@keyframes turn{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:no-preference){#refresh:disabled svg{animation:turn 1s linear infinite}}
+#sync{font-size:13px;color:var(--accent);line-height:1.5}
+#sync[data-state="error"]{color:var(--down)}
+#sync:empty,#stale:empty{display:none}
+#mobileStamp{display:none}
+@media(max-width:610px){#mobileStamp{display:block;font-size:12px}.tools{gap:7px}#refresh{padding:9px 10px}}
+@media(max-width:360px){header .brand{font-size:16px;gap:5px}header .brand svg{height:26px}#refresh{padding:9px 7px}}
 </style>
 </head>
 <body>
 <header><div class="wrap flex">
 <div class="brand"><svg viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="11" fill="#0b7468"/><path d="m7 24 7-8 5 4 10-11m-7 0h7v7" stroke="#aeffde" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.8"/></svg>MyStockBro</div>
-<div class="tools"><small id="time"></small><button class="icon" id="theme" aria-label="Toggle dark mode"><svg viewBox="0 0 24 24"><path d="M20.8 14A9 9 0 0 1 10 3.2 9 9 0 1 0 20.8 14Z"/></svg></button></div>
+<div class="tools"><small id="time"></small>
+<button type="button" id="refresh" aria-describedby="sync"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M21 4v6h-6M3 20v-6h6M20.5 10a8.8 8.8 0 0 0-16.7-2M3.5 14a8.8 8.8 0 0 0 16.7 2"/></svg><span>Refresh</span></button><button class="icon" id="theme" aria-label="Toggle dark mode"><svg viewBox="0 0 24 24"><path d="M20.8 14A9 9 0 0 1 10 3.2 9 9 0 1 0 20.8 14Z"/></svg></button></div>
 </div></header>
 <main class="wrap">
-<div class="title flex"><div><h1>Portfolio overview</h1><p class="muted" id="summary"></p><p id="stale"></p></div><small id="date"></small></div>
+<div class="title flex"><div><h1>Portfolio overview</h1><p class="muted" id="summary"></p><p class="muted" id="mobileStamp"></p><p id="stale"></p><p role="status" aria-live="polite" id="sync"></p><p id="workflow" class="muted" hidden>Refresh checks the latest published report. <a id="runs" target="_blank" rel="noopener noreferrer">View analysis runs</a></p></div><small id="date"></small></div>
 <section class="banner" id="market"></section>
 <nav class="tabs" id="filters" aria-label="Filter holdings"></nav>
 <section class="panel">
@@ -114,8 +127,8 @@ a{color:var(--accent);text-decoration-thickness:1px;text-underline-offset:3px}
 <dialog id="detail"></dialog>
 <script id="snapshot" type="application/json">__REPORT__</script>
 <script>
-const $ = id => document.getElementById(id),
-    data = JSON.parse($('snapshot').textContent),
+const $ = id => document.getElementById(id)
+let data = JSON.parse($('snapshot').textContent),
     rows = data.stocks,
     m = data.market
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';')
@@ -154,17 +167,26 @@ function chart(points, cls = '', banner = false) {
         id = 'g' + chartId++
     return '<svg class="' + cls + '" viewBox="0 0 ' + w + ' ' + h + '" preserveAspectRatio="none" aria-label="Price trend"><defs><linearGradient id="' + id + '" x2="0" y2="1"><stop stop-color="' + color + '" stop-opacity=".24"/><stop offset="1" stop-color="' + color + '" stop-opacity="0"/></linearGradient></defs><path fill="url(#' + id + ')" d="' + path + 'L' + w + ' ' + h + 'H0Z"/><path d="' + path + '" fill="none" stroke="' + color + '" stroke-width="' + (cls ? 1.7 : 2.2) + '" vector-effect="non-scaling-stroke" stroke-linejoin="round"/></svg>'
 }
-$('time').textContent = 'Updated ' + data.stamp
-$('date').textContent = 'NSE  /  INR'
-$('summary').textContent = rows.length + ' holdings  ·  ' + (m ? day(m.date) : 'Market date unavailable') + '  ·  ' + rows.filter(r => r.news.length).length + ' with news'
-if (Date.now() - Date.parse(data.generated) > 86400000) $('stale').textContent = 'Saved snapshot from ' + data.stamp + '. Run mystockbro for a fresh report.'
-const positions = rows.filter(r => r.value != null)
-if (positions.length) $('summary').textContent += ' · Value ₹' + num(positions.reduce((v, r) => v + r.value, 0)) + ' across ' + positions.length + ' priced positions'
-const active = rows.filter(r => r.quote && (!m || r.quote.date === m.date)),
-    up = active.filter(r => r.quote.change > 0).length,
-    down = active.filter(r => r.quote.change < 0).length,
-    flat = active.length - up - down
-$('market').innerHTML = '<div><div class="eyebrow">Nifty 50</div><div class="big">' + num(m?.price) + ' <span class="' + tone(m?.change) + '">' + pct(m?.change) + '</span></div><small>Latest session · ' + day(m?.date) + '</small></div><div class="market">' + (m ? chart(span(m.series, 30), '', true) : '') + '<small>Last 30 days</small></div><div class="balance"><div class="eyebrow">Holdings this session</div><div class="bar">' + [up, down, flat].map(n => '<i style="flex:' + n + '"></i>').join('') + '</div><div class="flex"><small class="pos">' + up + ' up</small><small>' + flat + ' flat</small><small class="neg">' + down + ' down</small></div></div>'
+const istTime = date => date.toLocaleTimeString('en-GB', {
+    timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit'
+}) + ' IST'
+function updateAge() {
+    const days = Math.floor((Date.now() - Date.parse(data.generated)) / 86400000)
+    $('stale').textContent = days > 0 ? 'Saved report is ' + days + (days === 1 ? ' day' : ' days') + ' old. Prices may be out of date.' : ''
+}
+function renderOverview() {
+    $('time').textContent = $('mobileStamp').textContent = 'Report · ' + data.stamp
+    $('date').textContent = 'NSE  /  INR'
+    $('summary').textContent = rows.length + ' holdings  ·  ' + (m ? day(m.date) : 'Market date unavailable') + '  ·  ' + rows.filter(r => r.news.length).length + ' with news'
+    updateAge()
+    const positions = rows.filter(r => r.value != null)
+    if (positions.length) $('summary').textContent += ' · Value ₹' + num(positions.reduce((v, r) => v + r.value, 0)) + ' across ' + positions.length + ' priced positions'
+    const active = rows.filter(r => r.quote && (!m || r.quote.date === m.date)),
+        up = active.filter(r => r.quote.change > 0).length,
+        down = active.filter(r => r.quote.change < 0).length,
+        flat = active.length - up - down
+    $('market').innerHTML = '<div><div class="eyebrow">Nifty 50</div><div class="big">' + num(m?.price) + ' <span class="' + tone(m?.change) + '">' + pct(m?.change) + '</span></div><small>Latest session · ' + day(m?.date) + (m?.quoted_at ? ' · ' + istTime(new Date(m.quoted_at)) : '') + '</small></div><div class="market">' + (m ? chart(span(m.series, 30), '', true) : '') + '<small>Last 30 days</small></div><div class="balance"><div class="eyebrow">Holdings this session</div><div class="bar">' + [up, down, flat].map(n => '<i style="flex:' + n + '"></i>').join('') + '</div><div class="flex"><small class="pos">' + up + ' up</small><small>' + flat + ' flat</small><small class="neg">' + down + ' down</small></div></div>'
+}
 let filter = 'All'
 
 function show() {
@@ -195,13 +217,13 @@ $('filters').onclick = e => {
 }
 $('theme').onclick = () => document.documentElement.classList.toggle('dark')
 const stat = (key, v, s = '') => '<div><small>' + key + '</small><b>' + (v == null ? '—' : esc(v) + s) + '</b></div>'
-const link = (url, label) => '<a href="' + esc(url) + '" target="_blank" rel="noopener noreferrer">' + esc(label) + ' ↗</a>'
+const link = (url, label) => !/^https:\/\//i.test(url) ? esc(label) : '<a href="' + esc(url) + '" target="_blank" rel="noopener noreferrer">' + esc(label) + ' ↗</a>'
 
 function openRow(r) {
     const p = r.quote,
         f = r.financials,
         d = $('detail')
-    d.innerHTML = '<div class="dbody"><div class="flex"><div><h2>' + esc(r.name) + '</h2><small>' + esc(r.symbol) + ' · ' + esc(r.sector) + ' · ' + day(p?.date) + '</small></div><button aria-label="Close" id="close">✕</button></div><div class="info">' + badge(r.status) + esc(r.reason) + '</div>' +
+    d.innerHTML = '<div class="dbody"><div class="flex"><div><h2>' + esc(r.name) + '</h2><small>' + esc(r.symbol) + ' · ' + esc(r.sector) + ' · ' + day(p?.date) + (p?.quoted_at ? ' · ' + istTime(new Date(p.quoted_at)) : '') + '</small></div><button aria-label="Close" id="close">✕</button></div><div class="info">' + badge(r.status) + esc(r.reason) + '</div>' +
         (r.previous && r.previous !== r.status ? '<p>Previously ' + esc(r.previous) + '</p>' : '') +
         (p ? '<div class="flex"><div class="big">₹' + num(p.price) + '<span class="' + tone(p.change) + '">' + pct(p.change) + '</span></div><div class="tabs" id="ranges"></div></div><div id="plot"></div><div id="hover"></div><div class="stats">' + stat('Record high', num(p.high)) + stat('Record low', num(p.low)) + stat('From high', pct(p.from_high)) + stat('52-week high', num(p.year_high)) + stat('52-week low', num(p.year_low)) + stat('From low', pct(p.from_low)) + '</div><p class="muted">History from ' + day(p.series[0][0]) + ' · ' + link(p.source, 'Prices') + '</p>' : '') +
         (r.value != null ? '<p>Position ₹' + num(r.value) + ' · Gain ₹' + num(r.gain) + '</p>' : '') +
@@ -245,7 +267,112 @@ $('list').onclick = e => {
 $('detail').onclick = e => {
     if (e.target === $('detail')) $('detail').close()
 }
-show()
+function displayReport(next) {
+    data = next
+    rows = data.stocks
+    m = data.market
+    if (filter === 'Unavailable' && !rows.some(r => r.status === filter)) filter = 'All'
+    renderOverview()
+    show()
+}
+
+function syncStatus(message, state = '') {
+    $('sync').dataset.state = state
+    $('sync').textContent = message
+}
+
+function validateReport(next) {
+    if (!next || !Number.isFinite(Date.parse(next.generated)) ||
+        Date.parse(next.generated) > Date.now() + 300000 ||
+        !Number.isInteger(next.news_days) || !Array.isArray(next.stocks) || !next.stocks.length ||
+        !next.market?.series?.length || !Number.isFinite(next.market.price) ||
+        !next.stocks.some(r => r.quote && r.status !== 'Unavailable')) {
+        throw new Error('Incomplete report')
+    }
+    for (const row of next.stocks) {
+        if (!Object.hasOwn(palette, row.status) || !row.symbol || !row.name ||
+            !Array.isArray(row.tags) || !Array.isArray(row.news) || !Array.isArray(row.warnings) ||
+            !Number.isInteger(row.articles) || !row.financials || (row.quote && (!row.quote.series?.length || !Number.isFinite(row.quote.price)))) {
+            throw new Error('Invalid holding')
+        }
+    }
+}
+
+const localServer = document.documentElement.dataset.local === 'true'
+async function getReport(signal) {
+    if (localServer) {
+        const result = await fetch('/refresh', {
+            method: 'POST', signal, headers: {'X-MyStockBro': 'refresh'}, cache: 'no-store'
+        })
+        if (!result.ok) throw new Error('Analysis failed')
+        return result.json()
+    }
+    const here = new URL(location.href)
+    // The Pages site is static. Its Python job publishes data separately.
+    const pages = here.hostname.match(/^([a-z0-9-]+)\.github\.io$/i)
+    let url = here
+    if (pages) {
+        const repo = here.pathname.split('/')[1]
+        url = new URL('https://raw.githubusercontent.com/' + pages[1] + '/' + repo + '/stock-data/latest.json')
+    }
+    url.searchParams.set('_refresh', Date.now())
+    const response = await fetch(url, {signal, cache: 'no-store', credentials: 'omit'})
+    if (!response.ok) throw new Error('Report fetch failed')
+    if (pages) return response.json()
+    const doc = new DOMParser().parseFromString(await response.text(), 'text/html')
+    return JSON.parse(doc.getElementById('snapshot').textContent)
+}
+
+async function refresh() {
+    const button = $('refresh')
+    if (button.disabled) return
+    if (location.protocol === 'file:') {
+        // File URLs cannot fetch sibling files. Reload the saved document.
+        location.reload()
+        return
+    }
+    button.disabled = true
+    button.setAttribute('aria-busy', 'true')
+    button.querySelector('span').textContent = 'Checking'
+    syncStatus(localServer ? 'Updating prices and analysis… A full run can take a few minutes.' : 'Checking for a newer report…')
+    const controller = new AbortController()
+    const timeout = setTimeout(() => controller.abort(), localServer ? 600000 : 20000)
+    const before = data
+    try {
+        const next = await getReport(controller.signal)
+        validateReport(next)
+        const newer = Date.parse(next.generated) > Date.parse(data.generated)
+        if (newer) {
+            if ($('detail').open) $('detail').close()
+            displayReport(next)
+        }
+        const missing = rows.filter(r => r.status === 'Unavailable').length
+        const result = newer ? 'New report loaded' : 'No newer report'
+        syncStatus(result + ' · Checked ' + istTime(new Date()) + (missing ? ' · ' + missing + ' unavailable' : ''))
+    } catch (error) {
+        if (before !== data) displayReport(before)
+        syncStatus('Refresh failed at ' + istTime(new Date()) + '. Keeping the last report. Try again.', 'error')
+    } finally {
+        clearTimeout(timeout)
+        updateAge()
+        button.disabled = false
+        button.removeAttribute('aria-busy')
+        button.querySelector('span').textContent = 'Refresh'
+    }
+}
+
+$('refresh').onclick = refresh
+displayReport(data)
+setInterval(updateAge, 60000)
+if (location.protocol === 'file:') {
+    syncStatus('Refresh reloads this saved file. Run mystockbro --serve for on-demand price updates.')
+} else if (location.hostname.endsWith('.github.io')) {
+    const owner = location.hostname.split('.')[0]
+    const repo = location.pathname.split('/')[1]
+    $('runs').href = 'https://github.com/' + owner + '/' + repo + '/actions/workflows/stock-refresh.yml'
+    $('workflow').hidden = false
+    refresh()
+}
 </script>
 </body>
 </html>
