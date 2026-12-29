@@ -284,9 +284,9 @@ function syncStatus(message, state = '') {
 function validateReport(next) {
     if (!next || !Number.isFinite(Date.parse(next.generated)) ||
         Date.parse(next.generated) > Date.now() + 300000 ||
-        !Number.isInteger(next.news_days) || !Array.isArray(next.stocks) || !next.stocks.length ||
+        !Number.isInteger(next.news_days) || !Array.isArray(next.stocks) ||
         !next.market?.series?.length || !Number.isFinite(next.market.price) ||
-        !next.stocks.some(r => r.quote && r.status !== 'Unavailable')) {
+        (next.stocks.length && !next.stocks.some(r => r.quote && r.status !== 'Unavailable'))) {
         throw new Error('Incomplete report')
     }
     for (const row of next.stocks) {

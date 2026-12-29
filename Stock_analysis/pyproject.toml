@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "mystockbro"
+version = "0.3.0"
+description = "Local NSE portfolio analysis and a confirmed portfolio assistant"
+requires-python = ">=3.11"
+dependencies = [
+    "beautifulsoup4==4.15.0",
+    "PyYAML==6.0.5",
+    "prompt-toolkit>=3.0.45,<4",
+    "rich>=13,<16",
+]
+
+[project.scripts]
+mystockbro = "src.main:main"
+
+[tool.setuptools]
+packages = ["src", "src.chatbot"]

@@ -28,10 +28,8 @@ PUBLIC_FIELDS = {
 
 def public_report(report):
     stocks = report["stocks"]
-    if (
-        not report.get("market")
-        or not stocks
-        or not any(s["status"] != "Unavailable" for s in stocks)
+    if not report.get("market") or (
+        stocks and not any(s["status"] != "Unavailable" for s in stocks)
     ):
         raise ValueError("No usable market report. Retain the last published data.")
     return {

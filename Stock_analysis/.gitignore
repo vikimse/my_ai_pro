@@ -7,3 +7,7 @@ logs/
 input/
 output/
 .ruff_cache/
+
+*.egg-info/
+build/
+dist/

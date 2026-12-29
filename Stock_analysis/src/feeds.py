@@ -10,7 +10,7 @@ from email.utils import parsedate_to_datetime
 from pathlib import Path
 from threading import Lock
 from urllib.error import HTTPError, URLError
-from urllib.parse import quote, urlencode, urlparse
+from urllib.parse import quote, unquote, urlencode, urlparse
 from urllib.request import Request, urlopen
 from xml.etree import ElementTree
 from zoneinfo import ZoneInfo
@@ -56,7 +56,7 @@ INDICES = {
 }
 
 
-def prices(symbol, refresh=False):
+def _chart(symbol, refresh):
     code = INDICES.get(symbol, symbol + ".NS")
     url = (
         "https://query1.finance.yahoo.com/v8/finance/chart/"
@@ -74,8 +74,20 @@ def prices(symbol, refresh=False):
         or meta["dataGranularity"] != "1d"
     ):
         raise ValueError("Price identity, currency or interval mismatch")
+    return code, data
+
+
+def prices(symbol, refresh=False, series_code=None):
+    code, data = _chart(symbol, refresh)
+    meta = data["meta"]
+    quote_meta = meta
+    # InvITs can have valid history under the ordinary symbol but a stale
+    # mutual-fund quote. Use the verified IV trading series for the latest bar.
+    if series_code == "IV":
+        _, traded = _chart(symbol + "-IV", refresh)
+        quote_meta = traded["meta"]
     values = data["indicators"]["quote"][0]
-    quoted = datetime.fromtimestamp(meta["regularMarketTime"], IST)
+    quoted = datetime.fromtimestamp(quote_meta["regularMarketTime"], IST)
     quote_day = quoted.date().isoformat()
     bars = {}
     for ts, close, high, low in zip(
@@ -84,7 +96,7 @@ def prices(symbol, refresh=False):
         day = datetime.fromtimestamp(ts, IST).date().isoformat()
         # The provider sometimes supplies a current quote before filling the
         # last daily close. Never apply that quote to an earlier session.
-        if day == quote_day and high and low:
+        if series_code != "IV" and day == quote_day and high and low:
             current = meta.get("regularMarketPrice")
             if current and low - 0.01 <= current <= high + 0.01:
                 close = current
@@ -102,16 +114,32 @@ def prices(symbol, refresh=False):
                 round(high or close, 3),
                 round(low or close, 3),
             )
+    if series_code == "IV":
+        current = quote_meta["regularMarketPrice"]
+        high, low = (
+            quote_meta["regularMarketDayHigh"],
+            quote_meta["regularMarketDayLow"],
+        )
+        if not (0 < low <= current <= high and math.isfinite(high)):
+            raise ValueError("Unverified InvIT price range")
+        bars[quote_day] = (current, high, low)
     series = [[day, bar[0]] for day, bar in sorted(bars.items())]
+    if len(series) < 2:
+        raise ValueError("Insufficient trading history")
     last, price = series[-1]
     if last != quote_day:
         raise ValueError("Daily series ends before the reported quote")
+    previous = series[-2][1]
+    if series_code == "IV" and len(traded["timestamp"]) == 1:
+        prior = quote_meta.get("chartPreviousClose")
+        if prior and abs(prior - previous) > 0.02:
+            raise ValueError("InvIT history and prior close disagree")
     cutoff = (datetime.fromisoformat(last) - timedelta(weeks=52)).date().isoformat()
     return {
         "price": price,
         "quoted_at": quoted.isoformat(),
         "date": last,
-        "change": round((price / series[-2][1] - 1) * 100, 2),
+        "change": round((price / previous - 1) * 100, 2),
         "high": max(b[1] for b in bars.values()),
         "low": min(b[2] for b in bars.values() if b[2] > 0),
         "year_low": min(b[2] for d, b in bars.items() if d >= cutoff and b[2] > 0),
@@ -175,7 +203,7 @@ def safe_link(url):
 def parse_accounts(html, symbol, url):
     soup = BeautifulSoup(html, "html.parser")
     if not any(
-        a["href"].split("symbol=")[-1].split("&")[0] == symbol
+        unquote(a["href"].split("symbol=")[-1].split("&")[0]) == symbol
         for a in soup.select('a[href*="nseindia"][href*="symbol="]')
     ):
         raise ValueError("Cannot verify financial statement ticker")
@@ -227,8 +255,10 @@ def parse_accounts(html, symbol, url):
                     "source": "BSE",
                 }
             )
+    industry = soup.select_one('#peers a[href^="/market/"]')
     return {
         "source": url,
+        "industry": industry.get_text(" ", strip=True) if industry else None,
         "quarter": q[""][-1][:8],
         "sales": growth(sales, q[""]),
         "profit": growth(profit, q[""]),

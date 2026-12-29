@@ -16,9 +16,10 @@ MyStockBro is a local Python application for reviewing an NSE stock portfolio. I
 ```text
 Stock_analysis/
 ├── README.md
-├── Requirement
 ├── mystockbro                  Command-line launcher
-├── requirements.txt            Python dependencies
+├── requirements.txt            Analysis dependencies
+├── pyproject.toml              Local package and chat dependencies
+├── desktop/                    Native macOS chat window and build script
 ├── config/
 │   ├── portfolio.yaml          Holdings and optional purchase details
 │   └── rules.yaml              Screening thresholds and market holidays
@@ -27,6 +28,7 @@ Stock_analysis/
 ├── src/
 │   ├── __init__.py
 │   ├── main.py                 Commands and report generation
+│   ├── chatbot/                Shared add and remove assistant
 │   ├── feeds.py                Market, financial and news data
 │   ├── analysis.py             Valuation, risk checks and signals
 │   ├── publish.py              Public report export
@@ -42,6 +44,7 @@ Stock_analysis/
 │   └── mystockbro.log          Run history and errors
 └── tests/
     ├── test_stock.py           Analysis checks
+    ├── test_chatbot.py         Request and Git integration checks
     └── test_refresh.py         Quote and publishing checks
 ```
 
@@ -129,7 +132,8 @@ Choose **1M**, **3M**, **6M**, **1Y**, **5Y** or **All** to change the chart per
 
 | Component | Technology |
 |---|---|
-| Application and command line | Python, argparse |
+| Application and command line | Python, argparse, Rich, prompt_toolkit |
+| Desktop chat | SwiftUI and AppKit on macOS 14 or newer |
 | Portfolio and rule configuration | YAML, PyYAML |
 | Data retrieval and parsing | urllib, Beautiful Soup, ElementTree |
 | Prices and market indices | Yahoo Finance |
@@ -147,6 +151,34 @@ Python handles prompt routing, data validation, financial calculations and signa
 When `MYSTOCKBRO_MODEL` identifies an available local Ollama model, the agent uses `prompts/news_analysis.md` to rank candidate headlines. The model can select existing headlines only. Risk flags retain priority, and Python applies the investment rules independently. If the model is unavailable, the local filter selects the updates.
 
 ## Prompt-based commands
+
+**Add or remove one stock**
+
+Open **MyStockBro Chat** in your Applications folder or run `mystockbro chat` in Terminal. Type a name, an NSE symbol, `Add Company A` or `Remove Company B`. Replace the example names with the stock you want. The chat looks up NSE equities and infrastructure investment trusts. It flags duplicates and missing holdings. If there are several matches, select the company or enter its number.
+
+Check the name and symbol, then choose **Yes, add**, **Yes, remove** or **Cancel**. In Terminal, enter `yes` or `no` and use `exit` to quit. The chat rejects unrelated requests, including dashboard updates.
+
+**Confirmation runs the analysis, updates the local dashboard and pushes only `config/portfolio.yaml` to GitHub.** A public repository makes this file public. Removal also deletes the selected entry’s purchase details from the current file. Earlier Git commits and historical snapshots remain intact.
+
+Keep `main` in sync with `origin/main` and save manual portfolio edits before starting. If analysis fails, the portfolio stays unchanged. If the push fails after a local commit, check `git status` before retrying. The chat checks the GitHub Actions run and published report for up to six minutes.
+
+For a fresh checkout, run these commands inside `Stock_analysis` with Python 3.11 or newer.
+
+```sh
+python3 -m venv .venv
+.venv/bin/python -m pip install -e .
+.venv/bin/mystockbro chat
+```
+
+To install the desktop app on macOS 14 or newer with Xcode Command Line Tools, exit the terminal chat and run the following commands. The app uses this checkout and its Python environment. Rebuild it if you move the folder.
+
+```sh
+.venv/bin/python desktop/build.py
+ditto "build/MyStockBro Chat.app" "$HOME/Applications/MyStockBro Chat.app"
+open "$HOME/Applications/MyStockBro Chat.app"
+```
+
+**Other commands outside the chat**
 
 Run a full portfolio analysis, save the reports and open the refreshed dashboard.
 

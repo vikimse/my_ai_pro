@@ -83,6 +83,11 @@ def get(fn, key, *args):
 
 def analyse(refresh_quotes=False):
     stocks = yaml.safe_load((ROOT / "config/portfolio.yaml").read_text())
+    save_report(build_report(stocks, refresh_quotes, progress=print))
+
+
+def build_report(stocks, refresh_quotes=False, progress=None):
+    """Analyse a candidate list without modifying the portfolio or reports."""
     rules = yaml.safe_load((ROOT / "config/rules.yaml").read_text())
     symbols = [s["symbol"] for s in stocks]
     if len(set(symbols)) != len(symbols) or not all(
@@ -91,13 +96,18 @@ def analyse(refresh_quotes=False):
         raise ValueError("Use unique uppercase NSE symbols")
     prev = json.loads(LATEST.read_text()) if LATEST.exists() else {}
     previous = {s["symbol"]: s["status"] for s in prev.get("stocks", [])}
-    print(
-        f"Checking {len(stocks)} holdings. Fresh statement downloads are paced to respect provider limits.",
-        flush=True,
-    )
+    if progress:
+        progress(
+            f"Checking {len(stocks)} holdings. Fresh statement downloads are paced to respect provider limits."
+        )
     with ThreadPoolExecutor(max_workers=5) as pool:
         indices = {s: pool.submit(get, prices, s, s, refresh_quotes) for s in INDICES}
-        quotes = {k: pool.submit(get, prices, k, k, refresh_quotes) for k in symbols}
+        quotes = {
+            s["symbol"]: pool.submit(
+                get, prices, s["symbol"], s["symbol"], refresh_quotes, s.get("series")
+            )
+            for s in stocks
+        }
         stories = {
             s["symbol"]: pool.submit(get, news, s["symbol"], s, rules["news_days"])
             for s in stocks
@@ -123,19 +133,29 @@ def analyse(refresh_quotes=False):
         )
         r["previous"] = previous.get(k)
         rows.append(r)
-        print(f"{k:14s} {r['status']:14s} {r['reason']}")
-    if prev and (
-        not any(r["quote"] for r in rows)
-        or all(r["status"] == "Unavailable" for r in rows)
+        if progress:
+            progress(f"{k:14s} {r['status']:14s} {r['reason']}")
+    if (
+        prev
+        and stocks
+        and (
+            not any(r["quote"] for r in rows)
+            or all(r["status"] == "Unavailable" for r in rows)
+        )
     ):
         raise RuntimeError("No usable refresh. Keeping the previous report.")
-    report = {
+    return {
         "stamp": now.strftime("%d %b %Y · %H:%M IST"),
         "generated": now.isoformat(),
         "stocks": rows,
         "market": market,
         "news_days": rules["news_days"],
     }
+
+
+def save_report(report):
+    now = datetime.fromisoformat(report["generated"])
+    rows, market = report["stocks"], report["market"]
     page, summary, data = render(report), markdown(report), encode(report)
     history = dict(
         report,
@@ -166,7 +186,7 @@ def main():
     parser.add_argument(
         "prompt",
         nargs="*",
-        help="analyse the stocks listed and generate the report. Finally refresh the html",
+        help="Use 'chat' for the portfolio assistant, or enter a portfolio analysis prompt.",
     )
     parser.add_argument(
         "--no-open", action="store_true", help="Do not launch a browser"
@@ -180,6 +200,20 @@ def main():
         help="Serve the local dashboard with on-demand refresh",
     )
     args = parser.parse_args()
+    (ROOT / "logs").mkdir(exist_ok=True)
+    logging.basicConfig(
+        filename=ROOT / "logs/mystockbro.log",
+        level=logging.INFO,
+        format="%(asctime)s %(message)s",
+    )
+    if args.prompt and args.prompt[0].casefold() == "chat":
+        if len(args.prompt) != 1 or args.serve or args.offline:
+            parser.error(
+                "Run mystockbro chat, then enter one add or remove request at a time."
+            )
+        from .chatbot.chat import run
+
+        return run()
     prompt = " ".join(args.prompt).lower().strip(" .“”")
     offline = args.offline or prompt in (
         "refresh the html",
@@ -192,12 +226,6 @@ def main():
         and not re.search(r"\b(analyse|analyze|generate|update|run)\b", prompt)
     ):
         parser.error('Use "analyse the stocks listed" or "refresh the html"')
-    (ROOT / "logs").mkdir(exist_ok=True)
-    logging.basicConfig(
-        filename=ROOT / "logs/mystockbro.log",
-        level=logging.INFO,
-        format="%(asctime)s %(message)s",
-    )
     try:
         if args.serve:
             from .server import serve
