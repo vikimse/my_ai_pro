@@ -5,6 +5,7 @@ import os
 import re
 import subprocess
 import time
+from datetime import datetime
 from urllib.request import Request, urlopen
 
 from .validator import RequestError
@@ -106,40 +107,88 @@ def read_json(url):
         return json.load(res)
 
 
-def publication(slug, commit, symbol, timeout=360, action="add"):
-    """Confirm the matching Actions run and the report consumed by GitHub Pages."""
-    workflow = f"https://github.com/{slug}/actions/workflows/stock-refresh.yml"
-    endpoint = f"https://api.github.com/repos/{slug}/actions/workflows/stock-refresh.yml/runs?head_sha={commit}"
-    feed = f"https://raw.githubusercontent.com/{slug}/stock-data/latest.json"
-    deadline = time.monotonic() + timeout
-    url = workflow
-    try:
-        while True:
-            try:
-                runs = read_json(endpoint)["workflow_runs"]
-                if runs:
-                    run = runs[0]
-                    url = run["html_url"]
+def dashboard_url(slug):
+    owner, repo = slug.split("/")
+    return f"https://{owner}.github.io/{repo}/Stock_analysis/dashboard/"
+
+
+def workflow_run(slug, commit=None):
+    query = f"head_sha={commit}" if commit else "branch=main"
+    endpoint = f"https://api.github.com/repos/{slug}/actions/workflows/stock-refresh.yml/runs?{query}&per_page=1"
+    runs = read_json(endpoint)["workflow_runs"]
+    return runs[0] if runs else None
+
+
+def published(slug):
+    url = f"https://raw.githubusercontent.com/{slug}/stock-data/latest.json"
+    report = read_json(f"{url}?_refresh={time.time_ns()}")
+    stamp = datetime.fromisoformat(report["generated"])
+    rows = report["stocks"]
+    if (
+        not isinstance(rows, list)
+        or stamp.tzinfo is None
+        or not report["market"]["series"]
+        or not report.get("source_sha")
+        or any(not r["symbol"] or not r["status"] for r in rows)
+    ):
+        raise ValueError("Incomplete published report")
+    return report
+
+
+def publication(slug, commit, symbol, *, action, expected, operation, timeout=360):
+    """Require the report for this push and the entire expected symbol list."""
+    end = time.monotonic() + timeout
+    complete = False
+    operation.workflow = (
+        f"https://github.com/{slug}/actions/workflows/stock-refresh.yml"
+    )
+    operation.update(5, "Push confirmed. Waiting for GitHub Actions.")
+    issue = "The workflow is still pending or its status is unavailable."
+    while True:
+        try:
+            if not complete:
+                run = workflow_run(slug, commit)
+                if run and run["head_sha"] == commit:
+                    operation.workflow = run["html_url"]
                     if run["status"] == "completed":
                         if run["conclusion"] != "success":
-                            return f"Portfolio pushed. Dashboard workflow {run['conclusion']}. Check {url}"
-                        report = read_json(f"{feed}?check={int(time.time())}")
-                        row = next(
-                            (s for s in report["stocks"] if s["symbol"] == symbol), None
+                            raise RequestError(
+                                f"Portfolio pushed. Dashboard workflow ended with {run['conclusion']}. Check the workflow before retrying."
+                            )
+                        complete = True
+                        operation.update(
+                            6, "Checking the report version and every holding."
                         )
-                        if action == "remove" and row is None:
-                            owner, repo = slug.split("/")
-                            return f"Verified removal of {symbol} from the published dashboard. https://{owner}.github.io/{repo}/Stock_analysis/dashboard/"
-                        if action == "add" and row:
-                            if row["status"] == "Unavailable":
-                                return f"{symbol} published, but analysis is unavailable. Check {url}"
-                            owner, repo = slug.split("/")
-                            return f"Verified {symbol} in the published dashboard data. https://{owner}.github.io/{repo}/Stock_analysis/dashboard/"
-            except (OSError, ValueError, KeyError, TypeError):
-                pass
-            if time.monotonic() >= deadline:
-                break
-            time.sleep(min(15, max(0, deadline - time.monotonic())))
-    except KeyboardInterrupt:
-        pass
-    return f"Portfolio pushed. Dashboard publication not yet verified. Check {url}"
+                    else:
+                        issue = "GitHub is refreshing the dashboard. This can take a few minutes."
+                        operation.update(5, issue)
+            if complete:
+                report = published(slug)
+                rows = report["stocks"]
+                actual = [s["symbol"] for s in rows]
+                issue = "The published report is still from another commit or its holdings differ."
+                if (
+                    report["source_sha"] == commit
+                    and actual == expected
+                    and (symbol in actual) == (action == "add")
+                ):
+                    operation.dashboard = dashboard_url(slug)
+                    operation.update(
+                        7, f"Verified {len(actual)} published holdings.", "done"
+                    )
+                    verb = "Added" if action == "add" else "Removed"
+                    message = f"{verb} {operation.proposal.stock['name']} ({symbol}). The published dashboard now has {len(actual)} holdings."
+                    if any(
+                        s["symbol"] == symbol and s["status"] == "Unavailable"
+                        for s in rows
+                    ):
+                        message += " The stock is listed, but analysis is unavailable."
+                    return message
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+            issue = "I couldn't read a valid workflow status or published report."
+            operation.update(operation.index, issue + " Retrying…", "waiting")
+        if time.monotonic() >= end:
+            message = f"Portfolio pushed, publication not yet verified. {issue} Ask “Is it done?” to check again."
+            operation.update(operation.index, message, "delayed")
+            return message
+        time.sleep(min(20, max(0, end - time.monotonic())))

@@ -63,7 +63,8 @@ def edit_yaml(original, stocks, action, stock):
     return updated, expected
 
 
-def apply_change(proposal, progress):
+def apply_change(proposal, operation):
+    operation.update(0, "Checking the saved holding and GitHub branch.")
     root = main.ROOT
     (root / ".cache").mkdir(exist_ok=True)
     with (root / ".cache/add-stock.lock").open("a") as lock:
@@ -71,14 +72,18 @@ def apply_change(proposal, progress):
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError as exc:
             raise RequestError("Another portfolio change is in progress.") from exc
-        slug, commit = _apply(root, proposal, progress)
-    progress("Checking the published report. This can take a few minutes.")
-    return repository.publication(
-        slug, commit, proposal.stock["symbol"], action=proposal.action
-    )
+        slug, commit, expected = _apply(root, proposal, operation)
+        return repository.publication(
+            slug,
+            commit,
+            proposal.stock["symbol"],
+            action=proposal.action,
+            expected=expected,
+            operation=operation,
+        )
 
 
-def _apply(root, proposal, progress):
+def _apply(root, proposal, operation):
     path = root / "config/portfolio.yaml"
     action, stock, original = proposal.action, proposal.stock, proposal.original
     code = stock["symbol"]
@@ -90,7 +95,7 @@ def _apply(root, proposal, progress):
     if action == "add" and any(s["symbol"] == code for s in stocks):
         raise RequestError(f"{code} already exists in your portfolio.")
     slug, base = repository.preflight(root)
-    progress("Checking prices and running the portfolio analysis…")
+    operation.update(1, "Checking prices, results and news.")
     if action == "add":
         stock = classify(stock)
     updated, new_stocks = edit_yaml(original, stocks, action, stock)
@@ -108,11 +113,12 @@ def _apply(root, proposal, progress):
             raise RequestError(
                 f"Could not complete analysis for {code}. {row['reason']}. No stock added."
             )
-        progress(f"Analysis complete for {code}. Signal: {row['status']}.")
+
     if repository.preflight(root) != (slug, base) or path.read_text() != original:
         raise RequestError(
             "The portfolio or repository changed during analysis. Please start again."
         )
+    operation.update(2, "Saving only the confirmed portfolio change.")
     main.write(path, updated)
     try:
         commit = repository.commit_portfolio(root, code, base, action)
@@ -123,14 +129,17 @@ def _apply(root, proposal, progress):
         ):
             main.write(path, original)
         raise
+    operation.commit = commit[:7]
+    operation.update(3, "Saving the new local report.")
     try:
         main.save_report(report)
     except Exception as exc:
         raise RequestError(
             f"Saved local commit {commit[:7]}, but dashboard generation failed. Push stopped. Check git status."
         ) from exc
-    progress(f"Local dashboard updated from {len(stocks)} to {len(new_stocks)} stocks.")
+    operation.update(
+        4,
+        f"Local holdings changed from {len(stocks)} to {len(new_stocks)}. Pushing {commit[:7]}.",
+    )
     repository.push(root, commit)
-    verb = "Added" if action == "add" else "Removed"
-    progress(f"{verb} {code} and pushed commit {commit[:7]} to main.")
-    return slug, commit
+    return slug, commit, [s["symbol"] for s in new_stocks]

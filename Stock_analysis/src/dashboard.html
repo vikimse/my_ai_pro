@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
-<title>MyStockBro · Portfolio</title>
+<title>MyStock Dashboard</title>
 <style>
 *{box-sizing:border-box}
 :root{color-scheme:light;--bg:#f4f6f9;--box:white;--ink:#162337;--sub:#59697d;--line:#e4e9ef;--soft:#f5f7fb;--up:#057b5e;--down:#c2394c;--accent:#116a63;--shade:0 3px 12px #16233705}
@@ -101,17 +101,20 @@ a{color:var(--accent);text-decoration-thickness:1px;text-underline-offset:3px}
 #sync:empty,#stale:empty{display:none}
 #mobileStamp{display:none}
 @media(max-width:610px){#mobileStamp{display:block;font-size:12px}.tools{gap:7px}#refresh{padding:9px 10px}}
-@media(max-width:360px){header .brand{font-size:16px;gap:5px}header .brand svg{height:26px}#refresh{padding:9px 7px}}
+@media(max-width:420px){header .brand{font-size:16px;gap:5px}header .brand svg{height:26px}#refresh{padding:9px 7px}}
+@media(max-width:365px){header .brand svg{display:none}header .brand{font-size:14px}}
+#job{font-weight:600;color:var(--muted);margin-top:6px}
+#job:empty{display:none}
 </style>
 </head>
 <body>
 <header><div class="wrap flex">
-<div class="brand"><svg viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="11" fill="#0b7468"/><path d="m7 24 7-8 5 4 10-11m-7 0h7v7" stroke="#aeffde" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.8"/></svg>MyStockBro</div>
+<div class="brand"><svg viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="11" fill="#0b7468"/><path d="m7 24 7-8 5 4 10-11m-7 0h7v7" stroke="#aeffde" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.8"/></svg>MyStock Dashboard</div>
 <div class="tools"><small id="time"></small>
 <button type="button" id="refresh" aria-describedby="sync"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M21 4v6h-6M3 20v-6h6M20.5 10a8.8 8.8 0 0 0-16.7-2M3.5 14a8.8 8.8 0 0 0 16.7 2"/></svg><span>Refresh</span></button><button class="icon" id="theme" aria-label="Toggle dark mode"><svg viewBox="0 0 24 24"><path d="M20.8 14A9 9 0 0 1 10 3.2 9 9 0 1 0 20.8 14Z"/></svg></button></div>
 </div></header>
 <main class="wrap">
-<div class="title flex"><div><h1>Portfolio overview</h1><p class="muted" id="summary"></p><p class="muted" id="mobileStamp"></p><p id="stale"></p><p role="status" aria-live="polite" id="sync"></p><p id="workflow" class="muted" hidden>Refresh checks the latest published report. <a id="runs" target="_blank" rel="noopener noreferrer">View analysis runs</a></p></div><small id="date"></small></div>
+<div class="title flex"><div><h1>Portfolio overview</h1><p class="muted" id="summary"></p><p class="muted" id="mobileStamp"></p><p id="stale"></p><p role="status" aria-live="polite" id="sync"></p><p id="job" role="status"></p><p id="workflow" class="muted" hidden>Checks for published changes every 30 seconds while visible. <a id="runs" target="_blank" rel="noopener noreferrer">View analysis runs</a></p></div><small id="date"></small></div>
 <section class="banner" id="market"></section>
 <nav class="tabs" id="filters" aria-label="Filter holdings"></nav>
 <section class="panel">
@@ -299,8 +302,8 @@ function validateReport(next) {
 }
 
 const localServer = document.documentElement.dataset.local === 'true'
-async function getReport(signal) {
-    if (localServer) {
+async function getReport(signal, automatic) {
+    if (localServer && !automatic) {
         const result = await fetch('/refresh', {
             method: 'POST', signal, headers: {'X-MyStockBro': 'refresh'}, cache: 'no-store'
         })
@@ -310,12 +313,12 @@ async function getReport(signal) {
     const here = new URL(location.href)
     // The Pages site is static. Its Python job publishes data separately.
     const pages = here.hostname.match(/^([a-z0-9-]+)\.github\.io$/i)
-    let url = here
+    let url = localServer ? new URL("/", here) : here
     if (pages) {
         const repo = here.pathname.split('/')[1]
         url = new URL('https://raw.githubusercontent.com/' + pages[1] + '/' + repo + '/stock-data/latest.json')
     }
-    url.searchParams.set('_refresh', Date.now())
+    if (!localServer) url.searchParams.set('_refresh', Date.now())
     const response = await fetch(url, {signal, cache: 'no-store', credentials: 'omit'})
     if (!response.ok) throw new Error('Report fetch failed')
     if (pages) return response.json()
@@ -323,7 +326,37 @@ async function getReport(signal) {
     return JSON.parse(doc.getElementById('snapshot').textContent)
 }
 
-async function refresh() {
+// Public workflow status is advisory. Never let an API outage block the report.
+let nextRunCheck = 0
+async function checkWorkflow() {
+    if (!location.hostname.endsWith('.github.io') || Date.now() < nextRunCheck) return
+    nextRunCheck = Date.now() + 120000
+    const owner = location.hostname.split('.')[0]
+    const repo = location.pathname.split('/')[1]
+    try {
+        const res = await fetch('https://api.github.com/repos/' + owner + '/' + repo +
+            '/actions/workflows/stock-refresh.yml/runs?branch=main&per_page=1',
+            {cache:'no-store', credentials:'omit', signal:AbortSignal.timeout(10000)})
+        if (!res.ok) throw new Error('Cannot check workflow')
+        const run = (await res.json()).workflow_runs[0]
+        if (!run) return
+        $('runs').href = 'https://github.com/' + owner + '/' + repo + '/actions/runs/' + run.id
+        if (run.status !== 'completed') {
+            $('job').textContent = 'Portfolio update in progress. This can take a few minutes.'
+            nextRunCheck = Date.now() + 55000
+        } else if (run.conclusion !== 'success') {
+            $('job').textContent = 'Latest update ' + run.conclusion + '. Check the analysis run.'
+        } else {
+            $('job').textContent = run.head_sha && run.head_sha !== data.source_sha &&
+                Date.parse(run.created_at) > Date.parse(data.generated)
+                ? 'Update published. Waiting for the latest report…' : ''
+        }
+    } catch {
+        $('job').textContent = 'Workflow status unavailable. Report checks will continue.'
+    }
+}
+
+async function refresh(automatic = false) {
     const button = $('refresh')
     if (button.disabled) return
     if (location.protocol === 'file:') {
@@ -334,26 +367,31 @@ async function refresh() {
     button.disabled = true
     button.setAttribute('aria-busy', 'true')
     button.querySelector('span').textContent = 'Checking'
-    syncStatus(localServer ? 'Updating prices and analysis… A full run can take a few minutes.' : 'Checking for a newer report…')
+    if (!automatic) syncStatus(localServer ? 'Updating prices and analysis… A full run can take a few minutes.' : 'Checking for a newer report…')
     const controller = new AbortController()
     const timeout = setTimeout(() => controller.abort(), localServer ? 600000 : 20000)
     const before = data
     try {
-        const next = await getReport(controller.signal)
+        const next = await getReport(controller.signal, automatic)
         validateReport(next)
         const newer = Date.parse(next.generated) > Date.parse(data.generated)
         if (newer) {
             if ($('detail').open) $('detail').close()
             displayReport(next)
+            if (next.source_sha) {
+                $('job').textContent = ''
+                nextRunCheck = 0
+            }
         }
         const missing = rows.filter(r => r.status === 'Unavailable').length
         const result = newer ? 'New report loaded' : 'No newer report'
-        syncStatus(result + ' · Checked ' + istTime(new Date()) + (missing ? ' · ' + missing + ' unavailable' : ''))
+        syncStatus(result + ' · Last synced ' + istTime(new Date()) + (missing ? ' · ' + missing + ' unavailable' : ''))
     } catch (error) {
         if (before !== data) displayReport(before)
         syncStatus('Refresh failed at ' + istTime(new Date()) + '. Keeping the last report. Try again.', 'error')
     } finally {
         clearTimeout(timeout)
+        checkWorkflow()
         updateAge()
         button.disabled = false
         button.removeAttribute('aria-busy')
@@ -361,7 +399,10 @@ async function refresh() {
     }
 }
 
-$('refresh').onclick = refresh
+$('refresh').onclick = () => {
+    nextRunCheck = 0
+    refresh()
+}
 displayReport(data)
 setInterval(updateAge, 60000)
 if (location.protocol === 'file:') {
@@ -372,6 +413,12 @@ if (location.protocol === 'file:') {
     $('runs').href = 'https://github.com/' + owner + '/' + repo + '/actions/workflows/stock-refresh.yml'
     $('workflow').hidden = false
     refresh()
+}
+if (localServer || location.hostname.endsWith('.github.io')) {
+    // Background checks read the saved report only. A local POST runs analysis.
+    const checkVisible = () => { if (!document.hidden) refresh(true) }
+    setInterval(checkVisible, 30000)
+    document.addEventListener('visibilitychange', checkVisible)
 }
 </script>
 </body>

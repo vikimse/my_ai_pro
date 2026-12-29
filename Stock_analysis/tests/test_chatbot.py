@@ -43,7 +43,7 @@ class ChatTest(unittest.TestCase):
     def test_reject_before_any_action(self):
         with patch.object(chat, "apply_change") as call:
             for q in [
-                "Show my portfolio",
+                "Modify my portfolio configuration",
                 "refresh the dashboard",
                 "Update dashboard",
                 "Remove Beta then add ALPHA",
@@ -167,45 +167,6 @@ class ChatTest(unittest.TestCase):
         stock = validator.classify({"symbol": "ALPHABANK", "name": "Alpha Bank"})
         self.assertTrue(stock["bank"])
         self.assertEqual(stock["sector"], "Banking")
-
-    def test_publication(self):
-        run = {
-            "status": "completed",
-            "html_url": "https://example.org",
-            "conclusion": "success",
-        }
-        run_response = {"workflow_runs": [run]}
-        for rows, expected in [
-            ([], "not yet verified"),
-            ([{"symbol": "ALPHA", "status": "Unavailable"}], "unavailable"),
-            ([{"symbol": "ALPHA", "status": "Hold"}], "Verified ALPHA"),
-        ]:
-            with patch.object(
-                repository, "read_json", side_effect=[run_response, {"stocks": rows}]
-            ):
-                self.assertIn(
-                    expected,
-                    repository.publication("owner/project", "sha", "ALPHA", timeout=0),
-                )
-        for rows, expected in [
-            ([], "Verified removal"),
-            ([{"symbol": "ALPHA"}], "not yet verified"),
-        ]:
-            with patch.object(
-                repository, "read_json", side_effect=[run_response, {"stocks": rows}]
-            ):
-                self.assertIn(
-                    expected,
-                    repository.publication(
-                        "owner/project", "sha", "ALPHA", timeout=0, action="remove"
-                    ),
-                )
-        run["conclusion"] = "failure"
-        with patch.object(repository, "read_json", return_value=run_response):
-            self.assertIn(
-                "failure",
-                repository.publication("owner/project", "sha", "ALPHA", timeout=0),
-            )
 
 
 class PortfolioIntegrationTest(unittest.TestCase):

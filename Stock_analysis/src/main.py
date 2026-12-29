@@ -39,7 +39,7 @@ def render(report):
 
 def markdown(report):
     lines = [
-        "# MyStockBro",
+        "# MyStock Dashboard",
         "",
         report["stamp"],
         "",

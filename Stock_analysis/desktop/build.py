@@ -8,7 +8,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 BUILD = ROOT / "build"
-APP = BUILD / "MyStockBro Chat.app"
+APP = BUILD / "MyStock Dashboard.app"
 CONTENTS = APP / "Contents"
 
 
@@ -45,6 +45,7 @@ def build():
             "-o",
             CONTENTS / "MacOS/MyStockBro",
             ROOT / "desktop/MyStockBro.swift",
+            ROOT / "desktop/Workflow.swift",
         ],
         check=True,
     )

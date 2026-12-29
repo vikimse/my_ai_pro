@@ -21,24 +21,30 @@ struct Reply: Decodable {
     var count: Int?
     var action: String?
     var symbol: String?
+    var name, operation, state, commit: String?
+    var stages: [String]?
+    var stage, seconds, before, after: Int?
+    var dashboard, workflow: String?
 }
 
 struct Message: Identifiable {
     let id = UUID()
     let time = Date()
-    let reply: Reply
+    var reply: Reply
     var mine = false
 }
 
 @MainActor
 final class Conversation: ObservableObject {
     @Published var messages = [Message(reply: Reply(
-        text: "Type a stock name or NSE symbol to add it, or type “Remove” followed by a name. I’ll check the match with you before changing your dashboard.",
+        text: "Add or remove one stock by name or symbol. I’ll ask you to confirm before changing your holdings. You can also ask “Is it done?” or tell me which stock still appears.",
         kind: "intro"))]
     @Published var status = "Connecting…"
     @Published var count: Int?
     @Published var online = false
     @Published var busy = false
+    @Published var dashboard: URL?
+    @Published var changing = false
     @Published var draft = ""
     private var worker: Process?
     private var input: Pipe?
@@ -81,8 +87,13 @@ final class Conversation: ObservableObject {
         worker = nil
         busy = false
         online = false
+        changing = false
         status = "Disconnected"
-        messages.append(Message(reply: Reply(text: "I lost the local connection. Check the MyStockBro installation and reopen the app. Check the dashboard before repeating a confirmed change.", kind: "notice")))
+        if let index = messages.lastIndex(where: { $0.reply.kind == "workflow" }),
+           ["running","waiting"].contains(messages[index].reply.state) {
+            messages[index].reply.state = "delayed"
+        }
+        messages.append(Message(reply: Reply(text: "I lost the local connection. Check the MyStock Dashboard installation and reopen the app. Check the dashboard before repeating a confirmed change.", kind: "notice")))
     }
 
     private func receive(_ chunk: Data) {
@@ -96,11 +107,21 @@ final class Conversation: ObservableObject {
             }
             count = reply.count
             online = true
-            busy = reply.kind == "progress"
-            status = busy ? "Working…" : "Connected"
-            if reply.kind != "ready" {
-                messages.append(Message(reply: reply))
+            if reply.kind == "ready", let url = reply.dashboard {
+                dashboard = URL(string:url)
             }
+            busy = reply.kind == "progress"
+            if reply.kind == "workflow" {
+                changing = reply.state == "running" || reply.state == "waiting"
+                if let index = messages.lastIndex(where: { $0.reply.operation == reply.operation }) {
+                    messages[index].reply = reply
+                } else {
+                    messages.append(Message(reply:reply))
+                }
+            } else if reply.kind != "ready" {
+                messages.append(Message(reply:reply))
+            }
+            status = changing ? "Updating portfolio…" : busy ? "Checking…" : "Connected"
         }
     }
 
@@ -110,7 +131,7 @@ final class Conversation: ObservableObject {
               var data = try? JSONEncoder().encode(text) else { return }
         data.append(10)
         busy = true
-        status = "Working…"
+        status = "Checking…"
         messages.append(Message(reply: Reply(text: text), mine: true))
         draft = ""
         do { try pipe.fileHandleForWriting.write(contentsOf: data) }
@@ -129,7 +150,7 @@ struct ChatView: View {
             HStack(spacing: 12) {
                 Brand()
                 VStack(alignment: .leading,spacing: 4) {
-                    Text("MyStockBro").font(.system(size: 18,weight: .bold))
+                    Text("MyStock Dashboard").font(.system(size: 18,weight: .bold))
                     HStack(spacing: 5) {
                         Circle().fill(chat.online ? green : .secondary).frame(width: 7,height: 7)
                         Text(chat.status)
@@ -137,8 +158,11 @@ struct ChatView: View {
                     }.foregroundStyle(.secondary).font(.system(size: 12))
                 }
                 Spacer()
-                Label("Portfolio chat",systemImage:"bubble.left.and.bubble.right")
-                    .font(.system(size:13,weight:.medium)).foregroundStyle(.secondary)
+                if let url = chat.dashboard {
+                    Link(destination:url) {
+                        Label("Open dashboard",systemImage:"arrow.up.right.square")
+                    }.foregroundStyle(scheme == .dark ? .white : accent)
+                }
             }.padding(.horizontal,24).padding(.vertical,16).background(surface)
             Divider()
             ScrollViewReader { proxy in
@@ -152,7 +176,7 @@ struct ChatView: View {
                         if chat.busy {
                             HStack {
                                 ProgressView().controlSize(.small)
-                                Text("Working on your request…").font(.callout).foregroundStyle(.secondary)
+                                Text("Checking…").font(.callout).foregroundStyle(.secondary)
                                 Spacer()
                             }.padding(.leading,40)
                         }
@@ -176,7 +200,12 @@ struct ChatView: View {
                                 .font(.system(size:13,weight:.medium))
                                 .padding(.horizontal,12).padding(.vertical,7)
                                 .background(accent.opacity(0.1),in:Capsule())
-                        }.buttonStyle(.plain).disabled(!chat.online || chat.busy)
+                        }.buttonStyle(.plain).disabled(!chat.online || chat.busy || chat.changing)
+                    }
+                    ForEach(["Check status","My holdings"], id:\.self) { title in
+                        Button(title) { chat.send(title) }
+                            .buttonStyle(.plain).foregroundStyle(scheme == .dark ? .white : accent)
+                            .disabled(!chat.online || chat.busy)
                     }
                     Spacer()
                     if chat.messages.last?.reply.kind == "choices" {
@@ -184,9 +213,9 @@ struct ChatView: View {
                     }
                 }
                 HStack(spacing:12) {
-                    TextField("Message MyStockBro…",text:$chat.draft)
+                    TextField("Message MyStock Dashboard…",text:$chat.draft)
                         .textFieldStyle(.plain).font(.system(size:15))
-                        .focused($typing).disabled(!chat.online || chat.busy)
+                        .focused($typing).disabled(!chat.online)
                         .onSubmit { chat.send(chat.draft) }
                     Button { chat.send(chat.draft) } label: {
                         Image(systemName:"paperplane.fill").font(.system(size:15))
@@ -199,9 +228,9 @@ struct ChatView: View {
                     .overlay(RoundedRectangle(cornerRadius:14).stroke(typing ? accent : Color.secondary.opacity(0.32),lineWidth:1.5))
             }.padding(.horizontal,24).padding(.vertical,16).background(surface)
         }
-        .frame(minWidth:500,minHeight:530)
+        .frame(minWidth:570,minHeight:570)
         .onChange(of: chat.online) { _,connected in if connected { typing = true } }
-        .onChange(of: chat.busy) { _,working in if !working { typing = true } }
+
     }
 
     @ViewBuilder private func messageView(_ item: Message) -> some View {
@@ -217,27 +246,35 @@ struct ChatView: View {
             }
             VStack(alignment:item.mine ? .trailing : .leading,spacing:6) {
                 HStack(spacing:7) {
-                    Text(item.mine ? "You" : "MyStockBro").fontWeight(.semibold)
+                    Text(item.mine ? "You" : "MyStock Dashboard").fontWeight(.semibold)
                     Text(item.time,style:.time).foregroundStyle(.secondary)
                 }.font(.system(size:12))
                 VStack(alignment:.leading,spacing:10) {
                     if r.kind == "intro" {
-                        Text("What would you like to change?").font(.system(size:17,weight:.semibold))
+                        Text("How can I help with your portfolio?").font(.system(size:17,weight:.semibold))
                     }
                     if r.kind == "confirm", let code=r.symbol {
                         Label(code,systemImage:remove ? "minus.circle.fill" : "plus.circle.fill")
                             .font(.system(size:13,weight:.bold))
                             .foregroundStyle(remove ? Color.red : green)
                     }
-                    if r.kind == "result", let range = r.text.range(of: "https://"),
-                       let url = URL(string: String(r.text[range.lowerBound...])),
-                       let host = url.host, host == "github.com" || host.hasSuffix(".github.io") {
-                        Text(String(r.text[..<range.lowerBound])).font(.system(size:15)).lineSpacing(3)
-                            .textSelection(.enabled).fixedSize(horizontal:false,vertical:true)
-                        Link(host == "github.com" ? "Open GitHub Actions" : "Open dashboard", destination:url)
+                    if r.kind == "workflow" {
+                        WorkflowCard(event:r, started:item.time)
                     } else {
                         Text(r.text).font(.system(size:15)).lineSpacing(3)
                             .textSelection(.enabled).fixedSize(horizontal:false,vertical:true)
+                        if r.dashboard != nil || r.workflow != nil {
+                            HStack(spacing:18) {
+                                if let link = r.dashboard, let url = URL(string:link),
+                                   url.scheme=="https", url.host?.hasSuffix(".github.io")==true {
+                                    Link("Open dashboard",destination:url)
+                                }
+                                if let link = r.workflow, let url = URL(string:link),
+                                    url.scheme=="https", url.host=="github.com" {
+                                    Link("View workflow",destination:url)
+                                }
+                            }.foregroundStyle(scheme == .dark ? .white : accent)
+                        }
                     }
                     if active && r.kind == "confirm" {
                         Divider()
@@ -270,16 +307,16 @@ struct ChatView: View {
 }
 
 @main
-struct MyStockBro: App {
+struct MyStockDashboard: App {
     @StateObject var chat = Conversation()
     var body: some Scene {
-        Window("MyStockBro Chat",id:"chat") {
+        Window("MyStock Dashboard",id:"chat") {
             ChatView(chat:chat)
                 .onAppear {
                     NSApp.setActivationPolicy(.regular)
                     NSApp.activate(ignoringOtherApps:true)
                     chat.start()
                 }
-        }.defaultSize(width:720,height:750)
+        }.defaultSize(width:735,height:785)
     }
 }

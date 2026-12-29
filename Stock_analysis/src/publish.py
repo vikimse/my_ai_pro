@@ -1,6 +1,7 @@
 """Build a dashboard data file without personal position fields."""
 
 import json
+import os
 
 from .main import HTML, LATEST, analyse, encode, write
 
@@ -33,6 +34,7 @@ def public_report(report):
     ):
         raise ValueError("No usable market report. Retain the last published data.")
     return {
+        "source_sha": os.getenv("GITHUB_SHA"),
         "generated": report["generated"],
         "stamp": report["stamp"],
         "market": report["market"],

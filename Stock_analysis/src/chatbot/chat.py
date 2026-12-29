@@ -3,15 +3,18 @@
 import json
 import logging
 import sys
+import threading
 
 import yaml
 
 from .. import main
+from . import repository, status
 from .parser import parse_request
 from .portfolio import Proposal, apply_change
 from .validator import RequestError, candidates
+from .workflow import Operation
 
-REJECT = "I don't have any data related to your query. I can only help you add or remove stocks."
+REJECT = "I can only help with portfolio changes and status checks. Try “Show my stocks” or “Check status”."
 CANCEL = "Cancelled. Your portfolio hasn’t changed."
 
 
@@ -28,7 +31,10 @@ def label(stock):
 
 
 class Conversation:
-    def __init__(self):
+    def __init__(self, events=None):
+        self.events = events
+        self.last_stock = None
+        self.operation = None
         self.pending = None
         self.choices = []
 
@@ -44,6 +50,68 @@ class Conversation:
                 "notice",
             )
 
+    def execute(self, proposal, progress):
+        def emit(event):
+            if self.events:
+                self.events(event)
+            else:
+                step = event["stage"]
+                title = (
+                    event["stages"][step] if step < len(event["stages"]) else "Complete"
+                )
+                progress(f"{title} · {event['text']}")
+
+        op = self.operation = Operation(proposal, emit)
+        self.last_stock = proposal.stock
+        try:
+            result = apply_change(proposal, op)
+            return dict(
+                reply(result, "result"), dashboard=op.dashboard, workflow=op.workflow
+            )
+        except Exception as exc:
+            if isinstance(exc, RequestError):
+                message = str(exc)
+            else:
+                logging.getLogger(__name__).exception("Operation failed")
+                message = (
+                    "I couldn't complete the change. Check status before trying again."
+                )
+            op.update(op.index, message, "failed")
+            return dict(reply(message, "notice"), workflow=op.workflow)
+
+    def information(self, text, query, progress, running=False):
+        if query == "hello":
+            return reply("Hello! " + status.HELP)
+        if query == "help":
+            return reply(status.HELP)
+        if query == "thanks":
+            return reply(
+                "You're welcome! Let me know if you'd like to check another holding."
+            )
+        if running and query == "status":
+            return reply("Yes, I checked the active change. " + self.operation.status())
+        if running and query not in {"list", "count"}:
+            return reply(
+                "A change is running. You can ask “Is it done?” or check your holdings while you wait."
+            )
+        stocks = yaml.safe_load(portfolio_text())
+        if query in {"list", "count"}:
+            heading = (
+                f"Your local portfolio has {len(stocks)} holdings."
+                if len(stocks) != 1
+                else "Your local portfolio has one holding."
+            )
+            if query == "list":
+                heading += "\n" + "\n".join(label(s) for s in stocks)
+            return reply(heading)
+        progress(
+            "Yes, I’ll check your local dashboard, GitHub and the published report."
+        )
+        message, links, self.last_stock = status.diagnose(text, stocks, self.last_stock)
+        if self.operation and self.operation.state == "failed":
+            message += "\n\nThe last attempt stopped here — " + self.operation.detail
+        return dict(reply(message, "status"), **links)
+
     def _respond(self, text, progress):
         word = text.casefold()
         pending, choices = self.pending, self.choices
@@ -58,7 +126,7 @@ class Conversation:
                 return reply(
                     "No change is pending. Enter an add or remove request first."
                 )
-            return reply(apply_change(pending, progress), "result")
+            return self.execute(pending, progress)
         if choices:
             for index, choice in enumerate(choices, 1):
                 if word in (
@@ -67,6 +135,9 @@ class Conversation:
                     label(choice.stock).casefold(),
                 ):
                     return self._confirm(choice)
+        query = status.intent(text)
+        if query:
+            return self.information(text, query, progress)
         request = parse_request(text)
         if not request:
             return reply(REJECT)
@@ -75,6 +146,8 @@ class Conversation:
         stocks = yaml.safe_load(original)
         if not isinstance(stocks, list):
             raise RequestError("The portfolio configuration could not be read.")
+        if action in {"add", "remove"}:
+            progress("I’ll check your holdings and match the stock name or symbol.")
         found = candidates(action, target, stocks)
         if not found:
             if action == "lookup":
@@ -121,7 +194,6 @@ class Conversation:
 
 
 def run():
-    session = Conversation()
     if sys.stdin.isatty() and sys.stdout.isatty():
         from prompt_toolkit import PromptSession
         from rich.console import Console
@@ -130,14 +202,20 @@ def run():
         console = Console()
         console.print(
             Panel(
-                "Add or remove one stock by name or symbol. Type exit to close.\n"
+                "Try Add, Remove, My holdings or Check status. Type exit to close.\n"
                 "Only confirmed changes are pushed to GitHub.",
-                title="MyStockBro Chat",
+                title="MyStock Dashboard",
                 border_style="cyan",
                 expand=False,
             )
         )
-        read = PromptSession().prompt
+        from prompt_toolkit.patch_stdout import patch_stdout
+
+        prompt = PromptSession()
+
+        def read(label):
+            with patch_stdout():
+                return prompt.prompt(label)
 
         def output(message):
             console.print(message, markup=False, highlight=False)
@@ -145,47 +223,111 @@ def run():
         output = print
         read = input
         output(
-            "MyStockBro Chat | Add or remove one stock. Confirm to push. Type exit to close."
+            "MyStock Dashboard | Add or remove one stock. Confirm to push. Type exit to close."
         )
+
+    def display(result):
+        if result["kind"] == "workflow":
+            n = result["stage"]
+            steps = result["stages"]
+            title = (
+                f"{n + 1}/{len(steps)} {steps[n]}" if n < len(steps) else "Completed"
+            )
+            output(f"{title} · {result['text']}")
+            return
+        output(result["text"])
+        if result["kind"] == "confirm":
+            output(
+                "Type yes to update the portfolio and push to GitHub, or no to cancel."
+            )
+        elif result["kind"] == "choices":
+            for i, name in enumerate(result["options"], 1):
+                output(f"  {i}. {name}")
+        for link in ("dashboard", "workflow"):
+            if result.get(link):
+                output(result[link])
+
+    session = Dispatcher(display)
     while True:
         try:
             text = read("You > ").strip()
             if text.casefold() in {"exit", "quit"}:
-                return 0
-            if not text:
-                continue
-            result = session.respond(text, output)
-            output(result["text"])
-            if result["kind"] == "confirm":
-                output(
-                    "Type yes to update the portfolio and push to GitHub, or no to cancel."
-                )
-            elif result["kind"] == "choices":
-                for i, name in enumerate(result["options"], 1):
-                    output(f"  {i}. {name}")
+                break
+            if text:
+                session.submit(text)
         except (EOFError, KeyboardInterrupt):
-            return 0
+            break
+    if session.worker and session.worker.is_alive():
+        output("Finishing your confirmed change before closing.")
+        session.worker.join()
+    return 0
+
+
+class Dispatcher:
+    """Only a confirmed edit runs in the background. Other input stays read-only."""
+
+    def __init__(self, send):
+        self.send = send
+        self.session = Conversation(send)
+        self.worker = None
+
+    def submit(self, text):
+        session = self.session
+
+        def progress(msg):
+            self.send(reply(msg, "progress"))
+
+        if self.worker and self.worker.is_alive():
+            try:
+                if session.operation is None:
+                    self.send(reply("I’m starting the confirmed change."))
+                else:
+                    self.send(
+                        session.information(
+                            text, status.intent(text), progress, running=True
+                        )
+                    )
+            except (OSError, TypeError, yaml.YAMLError):
+                self.send(
+                    reply("I couldn’t read your holdings. Try again shortly.", "notice")
+                )
+        elif session.pending and text.strip().casefold() in {"y", "yes", "confirm"}:
+            proposal, session.pending = session.pending, None
+            session.operation = None
+
+            def work():
+                self.send(session.execute(proposal, progress))
+
+            self.worker = threading.Thread(target=work)
+            self.worker.start()
+        else:
+            self.send(session.respond(text, progress))
 
 
 def desktop():
     """Serve newline-delimited JSON over the app's private process pipes."""
-    session = Conversation()
     (main.ROOT / "logs").mkdir(exist_ok=True)
     logging.basicConfig(filename=main.ROOT / "logs/mystockbro.log", level=logging.INFO)
+    lock = threading.Lock()
 
     def send(event):
-        try:
-            event["count"] = len(yaml.safe_load(portfolio_text()))
-        except (OSError, TypeError, yaml.YAMLError):
-            pass
-        # Closing the window must not interrupt an already confirmed push.
-        try:
-            print(json.dumps(event, ensure_ascii=False), flush=True)
-        except BrokenPipeError:
-            pass
+        with lock:
+            try:
+                event["count"] = len(yaml.safe_load(portfolio_text()))
+            except (OSError, TypeError, yaml.YAMLError):
+                pass
+            try:
+                print(json.dumps(event, ensure_ascii=False), flush=True)
+            except BrokenPipeError:
+                pass
 
-    send(reply("Ready", "ready"))
+    try:
+        url = repository.dashboard_url(repository.github_slug(main.ROOT))
+    except RequestError:
+        url = None
+    send(dict(reply("Ready", "ready"), dashboard=url))
+    session = Dispatcher(send)
     for line in sys.stdin:
         text = json.loads(line)
         if isinstance(text, str):
-            send(session.respond(text, lambda msg: send(reply(msg, "progress"))))
+            session.submit(text)

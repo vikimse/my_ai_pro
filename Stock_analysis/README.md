@@ -1,6 +1,6 @@
 ## Project objective
 
-MyStockBro is a local Python application for reviewing an NSE stock portfolio. It combines price trends, quarterly results and important company updates in a single HTML dashboard. Each holding has a signal and a short explanation so you can see which stocks warrant attention.
+MyStock Dashboard is a local Python application for reviewing an NSE stock portfolio. It combines price trends, quarterly results and important company updates in a single HTML dashboard. Each holding has a signal and a short explanation so you can see which stocks warrant attention.
 
 ## Proposed workflow
 
@@ -96,7 +96,7 @@ The record-high restriction takes priority over other signals once data checks p
 
 ## News and announcement analysis
 
-MyStockBro screens the last seven days of headlines and recent filing summaries for events that could affect earnings, operations or governance. Examples include acquisitions, major contracts, earnings warnings and regulatory action.
+MyStock Dashboard screens the last seven days of headlines and recent filing summaries for events that could affect earnings, operations or governance. Examples include acquisitions, major contracts, earnings warnings and regulatory action.
 
 The filter removes routine notices and repeated stories, then displays up to two updates with dates and source links. **All normal** means the checks found no material flag. **News unavailable** indicates missing or outdated coverage.
 
@@ -112,7 +112,7 @@ The dashboard opens with the portfolio summary and update time, followed by the 
 ## Dashboard features
 
 - Select **Refresh** to check for an update. The report time, market quote time and last check are shown separately in IST. A failed check keeps the previous view.
-- On GitHub Pages, opening the dashboard or selecting **Refresh** fetches the newest completed report from the `stock-data` branch. To request fresh analysis, select **View analysis runs** and then **Run workflow** with repository write access. After the run succeeds, select **Refresh**.
+- The visible dashboard checks for updates every 30 seconds and when you return to the tab. On GitHub Pages, **Refresh** reads the newest completed report from the `stock-data` branch. To request fresh analysis, select **View analysis runs** and then **Run workflow** with repository write access. After the run succeeds, select **Refresh**.
 - For on-demand updates on your Mac, run `mystockbro --serve`. Leave the terminal open. **Refresh** fetches new quotes and reruns the analysis. Headlines and statements use the existing cache. Press Ctrl+C to stop.
 - Opening the HTML file directly lets **Refresh** reload the saved file.
 
@@ -152,11 +152,13 @@ When `MYSTOCKBRO_MODEL` identifies an available local Ollama model, the agent us
 
 ## Prompt-based commands
 
-**Add or remove one stock**
+**Chat with MyStock Dashboard**
 
-Open **MyStockBro Chat** in your Applications folder or run `mystockbro chat` in Terminal. Type a name, an NSE symbol, `Add Company A` or `Remove Company B`. Replace the example names with the stock you want. The chat looks up NSE equities and infrastructure investment trusts. It flags duplicates and missing holdings. If there are several matches, select the company or enter its number.
+Ask `Show my stocks`, `Is it done?` or `I can still see Company A` for read-only checks. The [chatbot guide](CHATBOT_README.md) explains the animated workflow, status messages and troubleshooting.
 
-Check the name and symbol, then choose **Yes, add**, **Yes, remove** or **Cancel**. In Terminal, enter `yes` or `no` and use `exit` to quit. The chat rejects unrelated requests, including dashboard updates.
+Open **MyStock Dashboard** in your Applications folder or run `mystockbro chat` in Terminal. Type a name, an NSE symbol, `Add Company A` or `Remove Company B`. Replace the example names with the stock you want. The chat looks up NSE equities and infrastructure investment trusts. It flags duplicates and missing holdings. If there are several matches, select the company or enter its number.
+
+Check the name and symbol, then choose **Yes, add**, **Yes, remove** or **Cancel**. In Terminal, enter `yes` or `no` and use `exit` to quit. Only confirmed additions and removals change the portfolio.
 
 **Confirmation runs the analysis, updates the local dashboard and pushes only `config/portfolio.yaml` to GitHub.** A public repository makes this file public. Removal also deletes the selected entry’s purchase details from the current file. Earlier Git commits and historical snapshots remain intact.
 
@@ -174,8 +176,8 @@ To install the desktop app on macOS 14 or newer with Xcode Command Line Tools, e
 
 ```sh
 .venv/bin/python desktop/build.py
-ditto "build/MyStockBro Chat.app" "$HOME/Applications/MyStockBro Chat.app"
-open "$HOME/Applications/MyStockBro Chat.app"
+ditto "build/MyStock Dashboard.app" "$HOME/Applications/MyStock Dashboard.app"
+open "$HOME/Applications/MyStock Dashboard.app"
 ```
 
 **Other commands outside the chat**
