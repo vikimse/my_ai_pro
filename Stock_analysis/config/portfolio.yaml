@@ -15,3 +15,4 @@
 - {symbol: PIDILITIND, name: Pidilite Industries, sector: Chemicals}
 - {symbol: JPL, name: Jio Platforms, match: "Jio Platforms|JPL", sector: Telecom}
 - {symbol: EICHERMOT, name: Eicher Motors Limited, sector: Automobiles}
+- {symbol: CUPID, name: Cupid Limited, sector: Personal Products}
